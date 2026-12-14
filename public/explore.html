@@ -1,84 +1,202 @@
 <!DOCTYPE html>
-<html lang="ar">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SoftGram - الاستكشاف</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>SoftGram — اكتشاف</title>
+  <meta name="theme-color" content="#0a1712">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png" sizes="192x192">
   <link rel="stylesheet" href="style.css">
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'dark';</script>
 </head>
 <body>
-  <nav class="navbar">
-    <a class="navbar-brand" href="index.html">SoftGram</a>
-    <ul>
-      <li><a href="index.html">🏠 الرئيسية</a></li>
-      <li><a href="explore.html">🔍 اكتشاف</a></li>
-      <li><a href="messages.html">💬 الرسائل</a></li>
-      <li><a href="chat.html">💬 الشات العام</a></li>
-      <li><a href="notifications.html">🔔 الإشعارات</a></li>
-      <li><a href="profile.html">👤 البروفايل</a></li>
-      <li><a href="login.html">🔑 تسجيل الدخول</a></li>
-    </ul>
+
+  <header class="app-header">
+    <div class="bar wrap">
+      <a class="brand" href="index.html"><span class="mark">S</span><span class="word" dir="ltr">Soft<b>Gram</b></span></a>
+      <nav class="nav-links" aria-label="التنقل الرئيسي">
+        <a href="index.html" data-nav>الرئيسية</a>
+        <a href="explore.html" data-nav>اكتشاف</a>
+        <a href="messages.html" data-nav>الرسائل</a>
+        <a href="chat.html" data-nav>الشات العام</a>
+        <a href="notifications.html" data-nav>الإشعارات</a>
+        <a href="profile.html" data-nav>البروفايل</a>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-btn hidden" data-install title="ثبّت التطبيق">⬇️</button>
+        <button class="icon-btn" data-theme-toggle title="تغيير الوضع">☀️</button>
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات">🔔<span class="dot hidden" data-badge></span></a>
+        <a class="icon-btn" href="profile.html" aria-label="حسابي">👤</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="page-head">
+      <h1>اكتشاف</h1>
+      <p>ابحث عن ناس، منشورات، وتعليقات</p>
+    </div>
+
+    <form class="card card-pad" id="search-form">
+      <div class="input-group">
+        <input class="input" id="search-input" type="search" placeholder="اكتب اسم مستخدم أو كلمة..." autocomplete="off">
+        <button class="icon-btn" type="submit" aria-label="بحث">🔍</button>
+      </div>
+      <div class="chips top-gap" id="history-chips"></div>
+    </form>
+
+    <section class="card top-gap" id="results-card" hidden>
+      <div class="card-pad">
+        <h2 class="section-title">🔎 نتائج البحث</h2>
+        <div id="search-results"></div>
+      </div>
+    </section>
+
+    <section class="card top-gap">
+      <div class="card-pad">
+        <h2 class="section-title">📈 الأكثر تفاعلاً</h2>
+        <div id="trending-posts"></div>
+      </div>
+    </section>
+
+    <section class="card top-gap">
+      <div class="card-pad">
+        <h2 class="section-title">#️⃣ هاشتاغات شائعة</h2>
+        <div class="chips" id="trending-hashtags"></div>
+      </div>
+    </section>
+
+    <section class="card top-gap">
+      <div class="card-pad">
+        <h2 class="section-title">👥 ناس تتابعهم</h2>
+        <div id="recommended-users"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="شريط التنقل">
+    <a href="index.html" data-nav><span class="ico">🏠</span>الرئيسية</a>
+    <a href="explore.html" data-nav><span class="ico">🔍</span>اكتشاف</a>
+    <a href="index.html#post-caption" class="tab-add"><span class="ico">+</span>نشر</a>
+    <a href="messages.html" data-nav><span class="ico">💬</span>الرسائل</a>
+    <a href="profile.html" data-nav><span class="ico">👤</span>البروفايل</a>
   </nav>
 
-  <section class="hero">
-    <h1>🔍 الاستكشاف</h1>
-    <p>اكتشف محتوى جديد ومستخدمين</p>
-    <p style="color: gold;"> ( تحت الانشاء )</p>
-  </section>
-
-  <div style="max-width: 600px; margin: 20px auto;">
-    <!-- Trending Posts -->
-    <div style="background: var(--surface); padding: 20px; border: 1px solid var(--border-color); border-radius: 8px; margin-bottom: 20px;">
-      <h2 style="color: var(--text-dark); margin-bottom: 15px;">📈 البوستات الشهيرة</h2>
-      <div id="trending-posts"></div>
-    </div>
-
-    <!-- Trending Hashtags -->
-    <div style="background: var(--surface); padding: 20px; border: 1px solid var(--border-color); border-radius: 8px; margin-bottom: 20px;">
-      <h2 style="color: var(--text-dark); margin-bottom: 15px;">#️⃣ الهاشتاغات الشهيرة</h2>
-      <div id="trending-hashtags"></div>
-    </div>
-
-    <!-- Recommended Users -->
-    <div style="background: var(--surface); padding: 20px; border: 1px solid var(--border-color); border-radius: 8px;">
-      <h2 style="color: var(--text-dark); margin-bottom: 15px;">👥 مستخدمون موصى بهم</h2>
-      <div id="recommended-users"></div>
-    </div>
-  </div>
-
+  <script src="ui.js"></script>
   <script src="features.js"></script>
   <script>
-    function displayTrendingContent() {
-      // Trending Posts
-      const trendingPosts = trending.getTrendingPosts(5);
-      const postsHtml = trendingPosts.map(post => `
-        <div style="padding: 10px; border-bottom: 1px solid var(--border-color);">
-          <strong>${post.user}</strong> - ❤️ ${post.likes}
-        </div>
-      `).join('');
-      document.getElementById('trending-posts').innerHTML = postsHtml || '<p>لا توجد بوستات</p>';
+    (function () {
+      const SG = window.SG;
+      const user = () => SG.user.get();
 
-      // Trending Hashtags
-      const trendingTags = hashtags.getTrendingTags(5);
-      const tagsHtml = trendingTags.map(tag => `
-        <div style="padding: 10px; border-bottom: 1px solid var(--border-color);">
-          <strong>${tag.tag}</strong> - ${tag.count} منشور
-        </div>
-      `).join('');
-      document.getElementById('trending-hashtags').innerHTML = tagsHtml || '<p>لا توجد هاشتاغات</p>';
+      function renderResults(posts, emptyText) {
+        const host = document.getElementById('search-results');
+        if (!posts.length) {
+          host.innerHTML = '<div class="empty"><span class="big">🤷</span><p>' + SG.esc(emptyText || 'مفيش نتائج') + '</p></div>';
+          return;
+        }
+        host.innerHTML = posts.map((post) => `
+          <a class="list-row" href="index.html#post-${SG.esc(post.id)}">
+            <div class="avatar">${SG.esc(SG.initial(post.user))}</div>
+            <div class="meta grow">
+              <strong>@${SG.esc(post.user)}</strong>
+              <div class="muted truncate">${SG.esc(post.caption || 'منشور بدون تعليق')}</div>
+            </div>
+            <span class="muted">❤️ ${Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0}</span>
+          </a>`).join('');
+      }
 
-      // Recommended Users
-      const recommendedUsers = recommendations.getRecommendedUsers();
-      const usersHtml = recommendedUsers.map(user => `
-        <div style="padding: 10px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
-          <strong>${user}</strong>
-          <button onclick="followSystem.follow('${user}'); alert('تم المتابعة!');" style="background: var(--accent); color: white; border: none; border-radius: 6px; padding: 5px 15px; cursor: pointer;">متابعة</button>
-        </div>
-      `).join('');
-      document.getElementById('recommended-users').innerHTML = usersHtml || '<p>لا توجد توصيات</p>';
-    }
+      async function runSearch(term) {
+        const card = document.getElementById('results-card');
+        card.hidden = false;
+        document.getElementById('search-results').innerHTML = '<div class="skeleton" style="height:60px"></div>';
+        try {
+          const posts = await searchEngine.search(term);
+          renderResults(posts, 'مفيش نتائج لـ "' + term + '"');
+          renderHistory();
+        } catch (err) {
+          SG.toast(err.message, 'error');
+        }
+      }
 
-    window.addEventListener('load', displayTrendingContent);
+      function renderHistory() {
+        const host = document.getElementById('history-chips');
+        const history = searchEngine.getHistory();
+        host.innerHTML = history.map((term) =>
+          `<button class="chip" data-term="${SG.esc(term)}">${SG.esc(term)}</button>`).join('');
+      }
+
+      async function loadPanels() {
+        try {
+          const all = await SG.api('/api/posts');
+          all.forEach((post) => { if (post.caption) hashtags.indexPost(post.id, post.caption); });
+          const posts = all.map((post) => ({
+            post: post,
+            score: (Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0) + (post.comments || []).length * 2
+          })).sort((a, b) => b.score - a.score).slice(0, 5).map((item) => item.post);
+          document.getElementById('trending-posts').innerHTML = posts.length ? posts.map((post) => `
+            <a class="list-row" href="index.html#post-${SG.esc(post.id)}">
+              <div class="avatar">${SG.esc(SG.initial(post.user))}</div>
+              <div class="meta grow">
+                <strong>@${SG.esc(post.user)}</strong>
+                <div class="muted truncate">${SG.esc(post.caption || 'منشور بدون تعليق')}</div>
+              </div>
+              <span class="muted">❤️ ${Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0}</span>
+            </a>`).join('') : '<div class="empty"><p>لسه مفيش منشورات</p></div>';
+
+          const tags = hashtags.getTrendingTags(10);
+          document.getElementById('trending-hashtags').innerHTML = tags.length
+            ? tags.map((tag) => `<button class="chip" data-term="${SG.esc(tag.tag)}">${SG.esc(tag.tag)} · ${tag.count}</button>`).join('')
+            : '<p class="muted">اكتب #هاشتاغ في منشوراتك وهتلاقيه هنا</p>';
+
+          const users = await recommendations.getRecommendedUsers();
+          document.getElementById('recommended-users').innerHTML = users.length ? users.map((name) => {
+            const following = followSystem.isFollowing(name);
+            return `
+              <div class="list-row">
+                <div class="avatar">${SG.esc(SG.initial(name))}</div>
+                <div class="meta grow"><strong>@${SG.esc(name)}</strong></div>
+                <button class="btn btn-sm ${following ? 'btn-ghost' : 'btn-gold'}" data-follow="${SG.esc(name)}">
+                  ${following ? 'متابع' : 'متابعة'}
+                </button>
+              </div>`;
+          }).join('') : '<p class="muted">مفيش اقتراحات دلوقتي</p>';
+        } catch (err) {
+          SG.toast(err.message, 'error');
+        }
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        renderHistory();
+        loadPanels();
+
+        document.getElementById('search-form').addEventListener('submit', (event) => {
+          event.preventDefault();
+          const term = document.getElementById('search-input').value.trim();
+          if (term) runSearch(term);
+        });
+
+        document.body.addEventListener('click', (event) => {
+          const chip = event.target.closest('[data-term]');
+          if (chip) {
+            document.getElementById('search-input').value = chip.dataset.term;
+            runSearch(chip.dataset.term);
+            return;
+          }
+          const follow = event.target.closest('[data-follow]');
+          if (follow) {
+            if (!user()) { SG.toast('سجل دخولك الأول', 'error'); return; }
+            const name = follow.dataset.follow;
+            const nowFollowing = followSystem.toggle(name);
+            follow.textContent = nowFollowing ? 'متابع' : 'متابعة';
+            follow.classList.toggle('btn-gold', nowFollowing);
+            follow.classList.toggle('btn-ghost', !nowFollowing);
+            SG.toast(nowFollowing ? 'بقيت تتابع @' + name : 'لغيت متابعة @' + name);
+          }
+        });
+      });
+    })();
   </script>
 </body>
 </html>

@@ -2,29 +2,54 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SoftGram - تسجيل الدخول الآمن</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>SoftGram — تسجيل الدخول</title>
+  <meta name="theme-color" content="#0a1712">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png" sizes="192x192">
   <link rel="stylesheet" href="style.css">
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'dark';</script>
 </head>
-<body>
-  <nav class="navbar">
-    <a class="navbar-brand" href="index.html">SoftGram</a>
-    <ul>
-      <li><a href="index.html">🏠 الرئيسية</a></li>
-    </ul>
-  </nav>
+<body class="no-tabbar">
 
-  <div class="login-card fade-in" style="margin: 50px auto; max-width: 400px; padding: 30px; background: var(--surface); border: 1px solid var(--border-color); border-radius: 12px; text-align: center; box-shadow: var(--shadow-lg);">
-    <h1 style="color: var(--accent); margin-bottom: 5px;">SoftGram Security</h1>
-    <p style="color: var(--text-light); font-size: 0.9rem; margin-bottom: 20px;">نظام دخول محمي ومصادق عليه</p>
-    
-    <input type="text" id="username" placeholder="اسم المستخدم" autocomplete="off" style="width: 100%; padding: 12px; margin-bottom: 15px; background: var(--bg-light); border: 1px solid var(--border-color); color: var(--text-dark); border-radius: 6px;">
-    <input type="password" id="password" placeholder="كلمة المرور" style="width: 100%; padding: 12px; margin-bottom: 20px; background: var(--bg-light); border: 1px solid var(--border-color); color: var(--text-dark); border-radius: 6px;">
-    
-    <button onclick="login()" style="width: 100%; padding: 12px; background: var(--accent); color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 1rem; transition: var(--transition);">تسجيل الدخول</button>
-    <button onclick="signup()" style="width: 100%; padding: 12px; background: var(--secondary); color: var(--text-dark); border: 1px solid var(--border-color); border-radius: 6px; margin-top: 10px; cursor: pointer; font-size: 1rem; transition: var(--transition);">إنشاء حساب جديد</button>
-  </div>
+  <main class="auth-wrap">
+    <section class="card auth-card">
+      <div class="auth-logo">
+        <span class="mark">S</span>
+        <a class="brand" href="index.html"><span class="word" dir="ltr">Soft<b>Gram</b></span></a>
+      </div>
+      <h1 id="auth-title">أهلاً بيك تاني 👋</h1>
+      <p class="sub" id="auth-sub">سجل دخولك عشان تنشر وتتفاعل مع أصحابك.</p>
 
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="active" data-mode="login" role="tab" aria-selected="true">تسجيل الدخول</button>
+        <button type="button" data-mode="signup" role="tab" aria-selected="false">حساب جديد</button>
+      </div>
+
+      <form id="auth-form" novalidate>
+        <div class="field">
+          <label for="username">اسم المستخدم</label>
+          <input class="input" id="username" name="username" type="text" autocomplete="username"
+                 autocapitalize="none" spellcheck="false" placeholder="مثال: nabil" required>
+        </div>
+        <div class="field">
+          <label for="password">كلمة المرور</label>
+          <div class="input-group">
+            <input class="input" id="password" name="password" type="password" autocomplete="current-password"
+                   placeholder="••••••" required>
+            <button class="icon-btn" type="button" id="toggle-pass" aria-label="إظهار كلمة المرور">👁️</button>
+          </div>
+        </div>
+        <button class="btn btn-gold btn-block" id="submit-btn" type="submit">تسجيل الدخول</button>
+      </form>
+
+      <p class="demo-hint">حساب تجريبي جاهز: <code>admin</code> / <code>123</code></p>
+      <p class="hint center top-gap"><a href="index.html" class="link-quiet">متابعة كزائر</a></p>
+    </section>
+  </main>
+
+  <script src="ui.js"></script>
   <script src="auth.js"></script>
 </body>
 </html>

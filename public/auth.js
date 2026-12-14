@@ -1,87 +1,86 @@
-// ============================================================
-// SoftGram Frontend Auth - سكريبت المتصفح والواجهة
-// المسار: public/auth.js
-// ============================================================
+/* ============================================================
+   SoftGram — تسجيل الدخول وإنشاء الحساب (auth.js)
+   ============================================================ */
+(function () {
+  const SG = window.SG;
+  let mode = 'login';
 
-// التحقق التلقائي عند دخول الصفحة
-window.addEventListener('DOMContentLoaded', () => {
-  const token = localStorage.getItem("authToken");
-  const currentPath = window.location.pathname;
+  const params = new URLSearchParams(location.search);
+  const nextPage = (() => {
+    const raw = params.get('next') || 'index.html';
+    // نقبل أسماء صفحات الموقع فقط
+    return /^[a-z0-9._-]+\.html$/i.test(raw) ? raw : 'index.html';
+  })();
 
-  if (token && currentPath.includes("login.html")) {
-    fetch('/api/auth?action=verify', {
-      headers: { 'Authorization': token }
-    })
-    .then(res => res.json())
-    .then(data => {
-      if (data.valid) window.location.href = "index.html";
-    })
-    .catch(() => console.log("التوكن منتهي أو غير صالح"));
-  }
+  const copy = {
+    login: { title: 'أهلاً بيك تاني 👋', sub: 'سجل دخولك عشان تنشر وتتفاعل مع أصحابك.', button: 'تسجيل الدخول' },
+    signup: { title: 'اعمل حساب جديد ✨', sub: 'دقيقة واحدة وتبقى جوه SoftGram.', button: 'إنشاء الحساب' }
+  };
 
-  // حماية الصفحات الداخلية: إذا حاول شخص دخول الرئيسية بدون تسجيل دخول ينقله فوراً
-  if (!token && (currentPath.includes("index.html") || currentPath === "/")) {
-    window.location.href = "login.html";
-  }
-});
-
-// دالة تسجيل الدخول
-function login() {
-  const usernameInput = document.getElementById("username");
-  const passwordInput = document.getElementById("password");
-
-  if (!usernameInput || !passwordInput) return;
-
-  const username = usernameInput.value.trim();
-  const password = passwordInput.value.trim();
-
-  if (!username || !password) return alert("الرجاء كتابة اسم المستخدم وكلمة المرور!");
-
-  fetch('/api/auth?action=login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
-  })
-  .then(res => {
-    if (!res.ok) {
-      // قراءة رسالة الخطأ القادمة من السيرفر وعرضها
-      return res.json().then(err => { throw new Error(err.error || "فشل تسجيل الدخول") });
-    }
-    return res.json();
-  })
-  .then(data => {
-    if (data.success) {
-      localStorage.setItem("authToken", data.token);
-      localStorage.setItem("currentUser", data.username);
-      alert("✅ تم تسجيل الدخول بنجاح!");
-      window.location.href = "index.html";
-    }
-  })
-  .catch(err => alert(err.message));
-}
-
-// دالة إنشاء الحساب
-function signup() {
-  const username = document.getElementById("username").value.trim();
-  const password = document.getElementById("password").value.trim();
-
-  if (!username || !password) return alert("أدخل البيانات أولاً!");
-
-  fetch('/api/auth?action=signup', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
-  })
-  .then(res => {
-    return res.json().then(data => {
-      if (!res.ok) throw new Error(data.error || "فشل إنشاء الحساب");
-      return data;
+  function setMode(next) {
+    mode = next;
+    SG.qsa('.auth-tabs button').forEach((btn) => {
+      const active = btn.dataset.mode === mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
     });
-  })
-  .then(data => {
-    if (data.success) {
-      alert("🎉 تم إنشاء الحساب بنجاح! يمكنك الآن تسجيل الدخول.");
+    const text = copy[mode];
+    document.getElementById('auth-title').textContent = text.title;
+    document.getElementById('auth-sub').textContent = text.sub;
+    const submit = document.getElementById('submit-btn');
+    submit.textContent = text.button;
+    const pass = document.getElementById('password');
+    pass.setAttribute('autocomplete', mode === 'login' ? 'current-password' : 'new-password');
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value.trim();
+    const button = document.getElementById('submit-btn');
+
+    if (!username || !password) {
+      SG.toast('اكتب اسم المستخدم وكلمة المرور', 'error');
+      return;
     }
-  })
-  .catch(err => alert(err.message));
-}
+    if (mode === 'signup' && password.length < 3) {
+      SG.toast('كلمة المرور قصيرة، 3 حروف على الأقل', 'error');
+      return;
+    }
+
+    button.disabled = true;
+    const label = button.textContent;
+    button.textContent = 'لحظة...';
+
+    try {
+      if (mode === 'signup') {
+        await SG.api('/api/auth?action=signup', { method: 'POST', body: { username, password } });
+      }
+      const data = await SG.api('/api/auth?action=login', { method: 'POST', body: { username, password } });
+      SG.token.set(data.token);
+      SG.user.set(data.username || username);
+      SG.toast(mode === 'signup' ? 'تم إنشاء حسابك 🎉' : 'تم تسجيل الدخول ✅');
+      setTimeout(() => location.replace(nextPage), 400);
+    } catch (err) {
+      SG.toast(err.message, 'error');
+      button.disabled = false;
+      button.textContent = label;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (SG.isLoggedIn()) {
+      location.replace(nextPage);
+      return;
+    }
+    SG.qsa('.auth-tabs button').forEach((btn) => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+    document.getElementById('auth-form').addEventListener('submit', submit);
+    document.getElementById('toggle-pass').addEventListener('click', () => {
+      const pass = document.getElementById('password');
+      pass.type = pass.type === 'password' ? 'text' : 'password';
+    });
+    setMode('login');
+  });
+})();

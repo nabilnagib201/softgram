@@ -2,56 +2,64 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SoftGram - الشات</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>SoftGram — الشات العام</title>
+  <meta name="theme-color" content="#0a1712">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png" sizes="192x192">
   <link rel="stylesheet" href="style.css">
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'dark';</script>
 </head>
 <body>
-  <nav class="navbar">
-    <a class="navbar-brand" href="index.html">SoftGram</a>
-    <ul>
-      <li><a href="index.html">🏠 الرئيسية</a></li>
-      <li><a href="explore.html">🔍 اكتشاف</a></li>
-      <li><a href="messages.html">💬 الرسائل</a></li>
-      <li><a href="chat.html">💬 الشات العام</a></li>
-      <li><a href="notifications.html">🔔 الإشعارات</a></li>
-      <li><a href="profile.html">👤 البروفايل</a></li>
-      <li><a href="login.html">🔑 تسجيل الدخول</a></li>
-    </ul>
+
+  <header class="app-header">
+    <div class="bar wrap">
+      <a class="brand" href="index.html"><span class="mark">S</span><span class="word" dir="ltr">Soft<b>Gram</b></span></a>
+      <nav class="nav-links" aria-label="التنقل الرئيسي">
+        <a href="index.html" data-nav>الرئيسية</a>
+        <a href="explore.html" data-nav>اكتشاف</a>
+        <a href="messages.html" data-nav data-also="chat.html">الرسائل</a>
+        <a href="chat.html" data-nav>الشات العام</a>
+        <a href="notifications.html" data-nav>الإشعارات</a>
+        <a href="profile.html" data-nav>البروفايل</a>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-btn hidden" data-install title="ثبّت التطبيق">⬇️</button>
+        <button class="icon-btn" data-theme-toggle title="تغيير الوضع">☀️</button>
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات">🔔<span class="dot hidden" data-badge></span></a>
+        <a class="icon-btn" href="profile.html" aria-label="حسابي">👤</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap page-fill">
+
+    <section class="card dm-thread" aria-label="غرفة الدردشة العامة">
+      <div class="dm-thread-head">
+        <div class="avatar">💬</div>
+        <strong class="grow">الغرفة العامة</strong>
+      </div>
+      <p class="hint hidden" id="typing-indicator" style="padding:6px 14px"></p>
+      <div class="scroller" id="chat-box">
+        <div class="skeleton" style="height:52px"></div>
+      </div>
+      <form class="composer-bar" id="chat-form">
+        <input class="input" id="chat-input" placeholder="اكتب رسالة للكل..." autocomplete="off" maxlength="500">
+        <button class="btn btn-gold" type="submit" aria-label="إرسال">➤</button>
+      </form>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="شريط التنقل">
+    <a href="index.html" data-nav><span class="ico">🏠</span>الرئيسية</a>
+    <a href="explore.html" data-nav><span class="ico">🔍</span>اكتشاف</a>
+    <a href="index.html#post-caption" class="tab-add"><span class="ico">+</span>نشر</a>
+    <a href="chat.html" data-nav><span class="ico">💬</span>الرسائل</a>
+    <a href="profile.html" data-nav><span class="ico">👤</span>البروفايل</a>
   </nav>
 
-  <section class="hero">
-    <h1>💬 غرفة الدردشة <span>العامة</span></h1>
-    <p>اتكلم مع كل المستخدمين في نفس الوقت</p>
-  </section>
-
-  <div id="typing-indicator" style="display: none;"></div>
-
-  <div id="chat-box"></div>
-
-  <footer>
-    <input type="text" id="chat-input" placeholder="اكتب رسالة هنا..." oninput="handleTypingStatus()">
-    <button onclick="sendMessage()">إرسال</button>
-  </footer>
-
+  <script src="ui.js"></script>
   <script src="features.js"></script>
   <script src="chat.js"></script>
-
-  <script>
-    let typingTimeout;
-    function handleTypingStatus() {
-      const currentUser = localStorage.getItem("currentUser") || "ضيف";
-      // محاكاة إرسال حالة الكتابة (في التطبيق الفعلي ترسل عبر WebSocket أو API)
-      typingIndicator.setUserTyping(currentUser, true);
-      
-      clearTimeout(typingTimeout);
-      typingTimeout = setTimeout(() => {
-        typingIndicator.setUserTyping(currentUser, false);
-      }, 2000); // يختفي المؤشر بعد ثانيتين من التوقف عن الكتابة
-    }
-
-    // تعديل بسيط على دالة الاستلام لعرض الشارات (سيقوم السكريبت بدمجها تلقائياً)
-    // عند استدعاء renderMessage في ملف chat.js سيتم قراءة كائن verificationSystem
-  </script>
 </body>
 </html>
