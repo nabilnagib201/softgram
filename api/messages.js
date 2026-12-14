@@ -25,12 +25,9 @@ module.exports = async (req, res) => {
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  /* الإرسال محتاج توكن سليم — قبل أي لمسة للداتابيز */
-  let session = '';
-  if (req.method === 'POST') {
-    session = requireUser(req, res);
-    if (!session) return;
-  }
+  /* القراءة والكتابة محتاجين توكن سليم — قبل أي لمسة للداتابيز */
+  const session = requireUser(req, res);
+  if (!session) return;
 
   await readyDb();
 
@@ -48,7 +45,11 @@ module.exports = async (req, res) => {
       return res.status(200).json(rows.rows);
     }
 
+    /* محادثة بين اتنين: لازم تكون واحد منهم */
     if (user1 && user2) {
+      if (session !== user1 && session !== user2) {
+        return res.status(403).json({ error: 'مش مسموح تقرأ محادثة مش بتاعتك' });
+      }
       const rows = await query(
         `SELECT ${FIELDS} FROM messages
          WHERE (from_user = $1 AND to_user = $2) OR (from_user = $2 AND to_user = $1)
@@ -58,9 +59,10 @@ module.exports = async (req, res) => {
       return res.status(200).json(rows.rows);
     }
 
+    /* من غير تحديد: الغرفة العامة بس — مش كل الرسائل */
     const all = await query(
-      `SELECT ${FIELDS} FROM messages ORDER BY created_at DESC, id DESC LIMIT $1`,
-      [MAX_MESSAGES]
+      `SELECT ${FIELDS} FROM messages WHERE to_user = $1 ORDER BY created_at DESC, id DESC LIMIT $2`,
+      [ROOM, MAX_MESSAGES]
     );
     return res.status(200).json(all.rows.reverse());
   }
