@@ -103,28 +103,31 @@ async function main() {
   const admins = have.rows.filter((row) => row.is_admin).map((row) => row.username);
   console.log('existing users:', existing.size);
 
-  /* 1) أسماء جديدة لحد العدد المطلوب */
-  const combos = [];
-  for (const first of MALE.concat(FEMALE)) {
-    for (const family of FAMILY) combos.push([first, family]);
-  }
-  shuffle(combos);
+  /* 1) أسماء جديدة لحد العدد المطلوب.
+     الاسم التلاتي (أول + أب + عيلة) بيدي تنويع كبير: ١٥٠ × ١٥٠ × ٦٠ */
+  const ALL_FIRST = MALE.concat(FEMALE);
   const fresh = [];
-  for (const pair of combos) {
-    if (existing.size >= TARGET) break;
-    const username = pair[0] + '_' + pair[1];
+  let tries = 0;
+  while (existing.size < TARGET && tries < TARGET * 60) {
+    tries += 1;
+    const first = ALL_FIRST[Math.floor(Math.random() * ALL_FIRST.length)];
+    const middle = ALL_FIRST[Math.floor(Math.random() * ALL_FIRST.length)];
+    const family = FAMILY[Math.floor(Math.random() * FAMILY.length)];
+    if (middle === first) continue;
+    const username = first + '_' + middle + '_' + family;
     if (existing.has(username)) continue;
     existing.add(username);
-    fresh.push(pair);
+    fresh.push([username, first, family]);
   }
   let suffix = 2;
   while (existing.size < TARGET) {
-    const pair = combos[(suffix * 37) % combos.length];
-    const username = pair[0] + '_' + pair[1] + '_' + suffix;
+    const first = ALL_FIRST[suffix % ALL_FIRST.length];
+    const family = FAMILY[(suffix * 7) % FAMILY.length];
+    const username = first + '_' + family + suffix;
     suffix += 1;
     if (existing.has(username)) continue;
     existing.add(username);
-    fresh.push([pair[0], pair[1] + '_' + suffix]);
+    fresh.push([username, first, family]);
   }
   console.log('new accounts to add:', fresh.length);
 
@@ -145,8 +148,7 @@ async function main() {
     const typos = [];
     const emojis = [];
     const offs = [];
-    for (const [first, family] of slice) {
-      const username = family.indexOf('_') !== -1 ? first + '_' + family : first + '_' + family;
+    for (const [username, first, family] of slice) {
       const person = personaFor(username);
       const hash = hashOf(username);
       names.push(username);

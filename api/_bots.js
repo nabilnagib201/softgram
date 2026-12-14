@@ -248,6 +248,17 @@ const REPLIES = [
   'لو عايز تفاصيل أكتر قولي', 'تمام، هجربها وأقولك النتيجة', 'كلامك يشجع'
 ];
 
+const ROOM_LINES_EXTRA = [
+  'حد جرب يشتغل على مشروع لوحده؟', 'النت عندي بيقطع كل شوية', 'أنا خلصت الشغل النهاردة بدري',
+  'مين متابع ماتش النهاردة؟', 'قهوة تانية و بعدين نكمل', 'حد عنده فكرة نتقابل بيها؟',
+  'أنا بذاكر ومحتاج حد يشجعني 😅', 'الجو النهاردة حر أوي', 'حد يعرف مكان كويس للشغل؟',
+  'أنا لسه صاحي من ساعة', 'الويكند ده كان طويل', 'مين جرب يشتغل فريلانس؟',
+  'أنا بحاول أتعلم حاجة جديدة', 'حد شاف آخر بوست في الخيط؟', 'الغرفة هادية النهاردة',
+  'أنا موجود لو حد محتاج حاجة', 'ربنا يوفق الجميع', 'خلاص قربت أخلص المشروع',
+  'أنا زهقت من المذاكرة', 'حد عنده ترشيح لكتاب؟', 'مين بيشتغل من البيت هنا؟',
+  'أنا هقفل شوية وأرجع', 'الليل بقى طويل', 'هستنى المنشور الجاي', 'أنا من المنصورة'
+];
+
 const ROOM_LINES = [
   'صباح الخير يا جماعة', 'حد هنا؟', 'الغرفة نايمة النهاردة 😅', 'أنا موجود',
   'إيه الأخبار؟', 'حد شاف آخر منشور؟', 'الجو حر النهاردة 🥵',
@@ -376,7 +387,7 @@ function styleLine(base, person, kind) {
   }
 
   const opener = pick(OPENERS);
-  if (opener && !mention && chance(person.tone === 'playful' ? 0.3 : 0.15)) {
+  if (opener && !mention && kind === 'post' && chance(person.tone === 'playful' ? 0.3 : 0.15)) {
     line = opener + line.charAt(0) + line.slice(1);
   }
 
@@ -384,7 +395,7 @@ function styleLine(base, person, kind) {
     line += ' ' + pick(ARABIZI);
   }
 
-  if (person.typo > 0 && chance(person.typo)) line = makeTypo(line);
+  if (!mention && person.typo > 0 && chance(person.typo)) line = makeTypo(line);
 
   if (person.tone === 'formal') {
     if (!/[.؟!]$/.test(line)) line += '.';
@@ -679,12 +690,13 @@ async function addThread(postId, author, caption, createdAt, people, owner) {
     rows.push([postId, author, styleLine(line, owner, 'comment'),
       new Date(Math.min(Date.now() - 5000, createdAt.getTime() + (minutes + randInt(2, 14)) * 60000))]);
   }
-  if (firstCommenter && used.length > 1 && chance(0.4)) {
-    const other = used[1];
-    const line = chance(0.5) ? '@' + firstCommenter.username + ' ' + pick(COMMENT_POOL) : pick(COMMENT_POOL);
-    const person = people.find((row) => row.username === other) || owner;
-    rows.push([postId, other, styleLine(line, person, 'comment'),
-      new Date(Math.min(Date.now() - 4000, createdAt.getTime() + (minutes + randInt(4, 25)) * 60000))]);
+  if (firstCommenter && chance(0.4)) {
+    const joiner = pickFromPool(people, { minActivity: 1, exclude: author, used: used });
+    if (joiner) {
+      const line = chance(0.5) ? '@' + firstCommenter.username + ' ' + pick(COMMENT_POOL) : pick(COMMENT_POOL);
+      rows.push([postId, joiner.username, styleLine(line, joiner, 'comment'),
+        new Date(Math.min(Date.now() - 4000, createdAt.getTime() + (minutes + randInt(4, 25)) * 60000))]);
+    }
   }
   if (firstCommenter && chance(0.07)) {
     rows.push([postId, firstCommenter.username, '*قصدي ' + pick(COMMENT_POOL), new Date(Date.now() - randInt(5, 40) * 1000)]);
@@ -818,6 +830,15 @@ async function followAdmin(admin, people) {
   );
 }
 
+/* بنشوف آخر رسايل الغرفة عشان منكررش نفس الجملة */
+async function recentRoomLines() {
+  const rows = await query(
+    `SELECT body FROM messages WHERE to_user = $1 ORDER BY created_at DESC, id DESC LIMIT 20`,
+    [ROOM]
+  );
+  return rows.rows.map((row) => row.body);
+}
+
 async function roomChat(admin, people) {
   const used = [];
   const first = pickFromPool(people, { minActivity: 1, used: used });
@@ -830,8 +851,18 @@ async function roomChat(admin, people) {
     rows.push([newId('m'), first.username, ROOM, styleLine(pair[0], first, 'room'), backdate(randInt(12, 40))]);
     rows.push([newId('m'), second.username, ROOM, styleLine(pair[1], second, 'room'), backdate(randInt(2, 10))]);
   } else {
-    let line = pick(ROOM_LINES);
+    const recent = await recentRoomLines();
+    const pool = ROOM_LINES.concat(ROOM_LINES_EXTRA).filter((line) => recent.indexOf(line) === -1);
+    let line = pool.length ? pick(pool) : pick(ROOM_LINES_EXTRA);
     if (admin && chance(0.18)) line = '@' + admin + ' ' + line;
+    else if (recent.length && chance(0.2)) {
+      const speaker = await query(
+        `SELECT from_user FROM messages WHERE to_user = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
+        [ROOM]
+      );
+      const who = speaker.rows[0] && speaker.rows[0].from_user;
+      if (who && who !== first.username) line = '@' + who + ' ' + line;
+    }
     rows.push([newId('m'), first.username, ROOM, styleLine(line, first, 'room'), backdate(randInt(1, 30))]);
   }
   await query(
