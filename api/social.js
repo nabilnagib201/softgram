@@ -25,6 +25,9 @@ const MAX_STORIES_PER_USER = 10;
 
 let statsCache = null;
 
+/* قراءات خاصة: صاحب الحساب بس */
+const PRIVATE_READS = ['bootstrap', 'notifications', 'saved'];
+
 /* ---------------- قراءات ---------------- */
 
 async function profileRow(user) {
@@ -254,6 +257,18 @@ module.exports = async (req, res) => {
 
   /* ======================= GET ======================= */
   if (req.method === 'GET') {
+    /* الحاجات اللي بتتقرأ بحساب صاحبها بس: الإشعارات والمحفوظات
+       وبيانات التطبيق. أي حد تاني بياخد 401 أو 403 */
+    if (PRIVATE_READS.indexOf(action) !== -1) {
+      const who = requireUser(req, res);
+      if (!who) return;
+      const asked = norm(q.user);
+      if (asked && asked !== who) {
+        return res.status(403).json({ error: 'مش مسموح تقرأ بيانات حساب تاني' });
+      }
+      q.user = who;
+    }
+
     /* كل اللي محتاجه التطبيق في طلب واحد */
     if (action === 'bootstrap') {
       const user = norm(q.user);
