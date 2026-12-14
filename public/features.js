@@ -287,8 +287,8 @@ class VerificationSystem {
   isVerified(username) { return this.verifiedUsers[username] || null; }
   getBadgeHtml(username) {
     const type = this.isVerified(username);
-    if (type === 'gold') return '<span class="badge-ver" title="حساب المطوّر">👑</span>';
-    if (type === 'blue') return '<span class="badge-ver" title="حساب موثق">✔️</span>';
+    if (type === 'gold') return '<span class="badge-ver gold" title="حساب المطوّر">' + SGX.icon('crown') + '</span>';
+    if (type === 'blue') return '<span class="badge-ver" title="حساب موثق">' + SGX.icon('verified') + '</span>';
     return '';
   }
 }

@@ -4,79 +4,72 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>SoftGram — الرسائل</title>
-  <meta name="theme-color" content="#0a1712">
+  <meta name="theme-color" content="#ffffff">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
   <link rel="stylesheet" href="style.css">
-  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'dark';</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'light';</script>
 </head>
 <body>
 
   <header class="app-header">
-    <div class="bar wrap">
-      <a class="brand" href="index.html"><span class="mark">S</span><span class="word" dir="ltr">Soft<b>Gram</b></span></a>
-      <nav class="nav-links" aria-label="التنقل الرئيسي">
-        <a href="index.html" data-nav>الرئيسية</a>
-        <a href="explore.html" data-nav>اكتشاف</a>
-        <a href="messages.html" data-nav>الرسائل</a>
-        <a href="chat.html" data-nav>الشات العام</a>
-        <a href="notifications.html" data-nav>الإشعارات</a>
-        <a href="profile.html" data-nav>البروفايل</a>
-      </nav>
+    <div class="bar">
+      <a class="brand" href="index.html" aria-label="SoftGram"><span class="wordmark">SoftGram</span></a>
       <div class="header-actions">
-        <button class="icon-btn hidden" data-install title="ثبّت التطبيق">⬇️</button>
-        <button class="icon-btn" data-theme-toggle title="تغيير الوضع">☀️</button>
-        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات">🔔<span class="dot hidden" data-badge></span></a>
-        <a class="icon-btn" href="profile.html" aria-label="حسابي">👤</a>
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
+        <a class="icon-btn" href="messages.html" aria-label="الرسائل" data-icon="send"></a>
+        <button class="icon-btn" data-theme-toggle data-icon="moon" aria-label="الوضع الليلي"></button>
       </div>
     </div>
   </header>
 
   <main class="wrap page-fill">
-    <div class="page-head">
-      <h1>الرسائل</h1>
-      <p>كلم أي حد في الخاص</p>
-    </div>
-
     <div class="dm" id="dm">
-      <section class="card dm-list" aria-label="المحادثات">
-        <div class="card-pad" style="border-bottom:1px solid var(--border-soft)">
-          <form id="new-chat-form">
-            <div class="input-group">
-              <input class="input" id="new-recipient" placeholder="اسم المستخدم للمحادثة" autocomplete="off" autocapitalize="none">
-              <button class="icon-btn" type="submit" aria-label="ابدأ محادثة">✉️</button>
-            </div>
-          </form>
-          <p class="muted top-gap" id="dm-count">0 محادثة</p>
+
+      <section class="dm-list" aria-label="المحادثات">
+        <div class="dm-list-head">
+          <strong class="grow" style="font-size:16px">الرسائل</strong>
+          <span class="muted" id="dm-count">0 محادثة</span>
         </div>
+        <form id="new-chat-form">
+          <div class="search-wrap" style="padding-top:0">
+            <div class="search-field">
+              <span data-icon="search" data-icon-size="16"></span>
+              <input id="new-recipient" placeholder="اسم المستخدم" autocomplete="off" autocapitalize="none" aria-label="محادثة جديدة">
+              <button class="icon-btn" type="submit" aria-label="ابدأ محادثة" data-icon="user-plus" data-icon-size="20" style="width:28px;height:28px"></button>
+            </div>
+          </div>
+        </form>
         <div id="conversations"></div>
       </section>
 
-      <section class="card dm-thread" aria-label="المحادثة">
+      <section class="dm-thread" aria-label="المحادثة">
         <div class="dm-thread-head">
-          <button class="icon-btn dm-back" id="dm-back" aria-label="رجوع">→</button>
+          <button class="icon-btn dm-back" id="dm-back" aria-label="رجوع" data-icon="back"></button>
           <div class="avatar" id="thread-avatar">?</div>
           <strong id="thread-title" class="grow truncate">اختر محادثة</strong>
         </div>
         <div class="scroller" id="thread-messages">
-          <div class="empty"><span class="big">💬</span><p>اختار محادثة من القائمة أو ابدأ واحدة جديدة</p></div>
+          <div class="empty"><p>اختار محادثة من القائمة أو ابدأ واحدة جديدة</p></div>
         </div>
         <form class="composer-bar" id="dm-form">
           <input class="input" id="dm-input" placeholder="اكتب رسالة..." autocomplete="off" maxlength="500">
-          <button class="btn btn-gold" type="submit" aria-label="إرسال">➤</button>
+          <button class="btn" type="submit" aria-label="إرسال" data-icon="send"></button>
         </form>
       </section>
+
     </div>
   </main>
 
-  <nav class="tabbar" aria-label="شريط التنقل">
-    <a href="index.html" data-nav><span class="ico">🏠</span>الرئيسية</a>
-    <a href="explore.html" data-nav><span class="ico">🔍</span>اكتشاف</a>
-    <a href="index.html#post-caption" class="tab-add"><span class="ico">+</span>نشر</a>
-    <a href="messages.html" data-nav><span class="ico">💬</span>الرسائل</a>
-    <a href="profile.html" data-nav><span class="ico">👤</span>البروفايل</a>
+  <nav class="tabbar" aria-label="التنقل الرئيسي">
+    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill"><span class="sr-only">الرئيسية</span></a>
+    <a href="explore.html" data-nav data-icon="search"><span class="sr-only">اكتشاف</span></a>
+    <a href="index.html#post-caption" class="tab-add" data-icon="plus-square"><span class="sr-only">نشر</span></a>
+    <a href="messages.html" data-nav data-also="chat.html" data-icon="reels"><span class="sr-only">الرسائل</span></a>
+    <a href="profile.html" data-nav class="tab-profile"><span class="tab-avatar" data-me-avatar>?</span><span class="sr-only">حسابي</span></a>
   </nav>
 
+  <script src="icons.js"></script>
   <script src="ui.js"></script>
   <script src="features.js"></script>
   <script src="messages.js"></script>

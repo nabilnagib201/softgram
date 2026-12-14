@@ -4,23 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>SoftGram — تسجيل الدخول</title>
-  <meta name="theme-color" content="#0a1712">
+  <meta name="theme-color" content="#ffffff">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
   <link rel="stylesheet" href="style.css">
-  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'dark';</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'light';</script>
 </head>
 <body class="no-tabbar">
 
   <main class="auth-wrap">
-    <section class="card auth-card">
+    <section class="auth-card">
       <div class="auth-logo">
-        <span class="mark">S</span>
-        <a class="brand" href="index.html"><span class="word" dir="ltr">Soft<b>Gram</b></span></a>
+        <span class="wordmark">SoftGram</span>
       </div>
-      <h1 id="auth-title">أهلاً بيك تاني 👋</h1>
-      <p class="sub" id="auth-sub">سجل دخولك عشان تنشر وتتفاعل مع أصحابك.</p>
+
+      <h1 id="auth-title">سجل الدخول لحسابك</h1>
 
       <div class="auth-tabs" role="tablist">
         <button type="button" class="active" data-mode="login" role="tab" aria-selected="true">تسجيل الدخول</button>
@@ -29,26 +28,29 @@
 
       <form id="auth-form" novalidate>
         <div class="field">
-          <label for="username">اسم المستخدم</label>
           <input class="input" id="username" name="username" type="text" autocomplete="username"
-                 autocapitalize="none" spellcheck="false" placeholder="مثال: nabil" required>
+                 autocapitalize="none" spellcheck="false" placeholder="اسم المستخدم" aria-label="اسم المستخدم" required>
         </div>
         <div class="field">
-          <label for="password">كلمة المرور</label>
           <div class="input-group">
             <input class="input" id="password" name="password" type="password" autocomplete="current-password"
-                   placeholder="••••••" required>
-            <button class="icon-btn" type="button" id="toggle-pass" aria-label="إظهار كلمة المرور">👁️</button>
+                   placeholder="كلمة المرور" aria-label="كلمة المرور" required>
+            <button class="icon-btn" type="button" id="toggle-pass" aria-label="إظهار كلمة المرور" data-icon="eye" data-icon-size="18"></button>
           </div>
         </div>
-        <button class="btn btn-gold btn-block" id="submit-btn" type="submit">تسجيل الدخول</button>
+        <button class="btn btn-gold btn-block" id="submit-btn" type="submit" style="min-height:38px;margin-top:6px">تسجيل الدخول</button>
       </form>
 
-      <p class="demo-hint">حساب تجريبي جاهز: <code>admin</code> / <code>123</code></p>
-      <p class="hint center top-gap"><a href="index.html" class="link-quiet">متابعة كزائر</a></p>
+      <p class="demo-hint">حساب تجريبي: <code>admin</code> / <code>123</code></p>
+      <p class="sub" id="auth-sub" style="margin-top:14px;margin-bottom:0">سجل دخولك عشان تنشر وتتفاعل مع أصحابك.</p>
     </section>
+
+    <div class="auth-alt">
+      <a href="index.html">متابعة كزائر</a>
+    </div>
   </main>
 
+  <script src="icons.js"></script>
   <script src="ui.js"></script>
   <script src="auth.js"></script>
 </body>

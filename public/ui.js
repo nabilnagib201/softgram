@@ -2,7 +2,7 @@
    SoftGram — الطبقة المشتركة بين كل الصفحات (ui.js)
    ============================================================ */
 (function () {
-  const SG = (window.SG = {});
+  const SG = (window.SG = window.SG || {});
 
   /* ---------- helpers ---------- */
   SG.qs = (sel, root) => (root || document).querySelector(sel);
@@ -118,16 +118,30 @@
 
   SG.now = () => new Date().toISOString();
 
+  /* جمع عربي مبسّط: 1 / 2 / 3-10 / 11+ */
+  SG.countLabel = (n, one, two, few, many) => {
+    const num = Number(n) || 0;
+    if (num === 0) return many.replace('%n', '0');
+    if (num === 1) return one;
+    if (num === 2) return two;
+    if (num >= 3 && num <= 10) return few.replace('%n', num);
+    return many.replace('%n', num);
+  };
+  SG.likesLabel = (n) => SG.countLabel(n, 'إعجاب واحد', 'إعجابان', '%n إعجابات', '%n إعجاب');
+
   /* ---------- theme ---------- */
   SG.theme = {
-    get: () => localStorage.getItem('sg_theme') || 'dark',
+    get: () => localStorage.getItem('sg_theme') || 'light',
     apply: (mode) => {
       document.documentElement.dataset.theme = mode;
-      const btn = SG.qs('[data-theme-toggle]');
-      if (btn) {
-        btn.textContent = mode === 'light' ? '🌙' : '☀️';
+      SG.qsa('[data-theme-toggle]').forEach((btn) => {
+        btn.dataset.icon = mode === 'light' ? 'moon' : 'sun';
+        const old = btn.querySelector('svg');
+        if (old) old.remove();
+        btn.dataset.iconDone = '0';
+        if (SG.hydrateIcons) SG.hydrateIcons(btn);
         btn.setAttribute('aria-label', mode === 'light' ? 'الوضع الليلي' : 'الوضع النهاري');
-      }
+      });
     },
     toggle: () => {
       const next = SG.theme.get() === 'light' ? 'dark' : 'light';
@@ -151,6 +165,14 @@
       const active = href === page || isHome || also.includes(page);
       link.classList.toggle('active', active);
       if (active) link.setAttribute('aria-current', 'page');
+      if (link.dataset.iconFill) {
+        if (!link.dataset.iconBase) link.dataset.iconBase = link.dataset.icon || '';
+        link.dataset.icon = active ? link.dataset.iconFill : link.dataset.iconBase;
+        const old = link.querySelector('svg');
+        if (old) old.remove();
+        link.dataset.iconDone = '0';
+        if (SG.hydrateIcons) SG.hydrateIcons(link);
+      }
     });
   };
 
@@ -216,7 +238,9 @@
 
   /* ---------- boot ---------- */
   document.addEventListener('DOMContentLoaded', () => {
+    if (SG.hydrateIcons) SG.hydrateIcons(document);
     SG.theme.init();
+    SG.qsa('[data-me-avatar]').forEach((el) => { el.textContent = SG.initial(SG.user.get() || '؟'); });
     SG.markNav();
     SG.refreshBadges();
     SG.qsa('[data-theme-toggle]').forEach((b) => b.addEventListener('click', () => {}));

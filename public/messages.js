@@ -17,10 +17,9 @@
     if (!rows.length) {
       host.innerHTML = `
         <div class="empty">
-          <span class="big">✉️</span>
           <p>مفيش محادثات لسه</p>
           <div class="chips center top-gap" style="justify-content:center">
-            ${['admin', 'nabil'].filter((u) => u !== me()).map((u) => `<button class="chip" data-start="${SG.esc(u)}">@${SG.esc(u)}</button>`).join('')}
+            ${['admin', 'nabil'].filter((u) => u !== me()).map((u) => `<button class="chip" data-start="${SG.esc(u)}">${SG.esc(u)}</button>`).join('')}
           </div>
         </div>`;
       return;
@@ -30,7 +29,7 @@
       <button class="dm-item ${openWith === row.user ? 'active' : ''}" data-open="${SG.esc(row.user)}">
         <div class="avatar">${SG.esc(SG.initial(row.user))}</div>
         <div class="grow" style="min-width:0;text-align:start">
-          <strong class="truncate" style="display:block">@${SG.esc(row.user)}</strong>
+          <strong class="truncate" style="display:block">${SG.esc(row.user)}</strong>
           <span class="preview truncate" style="display:block">${SG.esc(row.last || '')}</span>
         </div>
       </button>`).join('');
@@ -39,12 +38,12 @@
   function renderThread(rows) {
     const host = document.getElementById('thread-messages');
     if (!rows.length) {
-      host.innerHTML = `<div class="empty"><span class="big">👋</span><p>ابدأ المحادثة بأول رسالة</p></div>`;
+      host.innerHTML = `<div class="empty"><p>ابدأ المحادثة بأول رسالة</p></div>`;
       return;
     }
     host.innerHTML = rows.map((msg) => {
       const mine = msg.from === me();
-      return `<div class="bubble ${mine ? 'me' : 'other'}">${mine ? '' : `<span class="who">@${SG.esc(msg.from)}</span>`}${SG.esc(msg.text)}</div>`;
+      return `<div class="bubble ${mine ? 'me' : 'other'}">${mine ? '' : `<span class="who">${SG.esc(msg.from)}</span>`}${SG.esc(msg.text)}</div>`;
     }).join('');
     host.scrollTop = host.scrollHeight;
   }
@@ -53,7 +52,7 @@
     openWith = other;
     const thread = box();
     thread.classList.add('thread-open');
-    document.getElementById('thread-title').textContent = '@' + other;
+    document.getElementById('thread-title').textContent = other;
     document.getElementById('thread-avatar').textContent = SG.initial(other);
     renderConversations();
     renderThread(directMessages.getConversation(other));
@@ -108,7 +107,7 @@
       const input = document.getElementById('new-recipient');
       const name = input.value.trim().replace(/^@/, '');
       if (!name) return;
-      if (name === me()) { SG.toast('مش ممكن تكلم نفسك 🙂', 'error'); return; }
+      if (name === me()) { SG.toast('مش ممكن تكلم نفسك', 'error'); return; }
       input.value = '';
       open(name);
     });

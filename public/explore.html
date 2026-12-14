@@ -3,86 +3,65 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>SoftGram — اكتشاف</title>
-  <meta name="theme-color" content="#0a1712">
+  <title>SoftGram — البحث</title>
+  <meta name="theme-color" content="#ffffff">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
   <link rel="stylesheet" href="style.css">
-  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'dark';</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'light';</script>
 </head>
 <body>
 
   <header class="app-header">
-    <div class="bar wrap">
-      <a class="brand" href="index.html"><span class="mark">S</span><span class="word" dir="ltr">Soft<b>Gram</b></span></a>
-      <nav class="nav-links" aria-label="التنقل الرئيسي">
-        <a href="index.html" data-nav>الرئيسية</a>
-        <a href="explore.html" data-nav>اكتشاف</a>
-        <a href="messages.html" data-nav>الرسائل</a>
-        <a href="chat.html" data-nav>الشات العام</a>
-        <a href="notifications.html" data-nav>الإشعارات</a>
-        <a href="profile.html" data-nav>البروفايل</a>
-      </nav>
+    <div class="bar">
+      <a class="brand" href="index.html" aria-label="SoftGram"><span class="wordmark">SoftGram</span></a>
       <div class="header-actions">
-        <button class="icon-btn hidden" data-install title="ثبّت التطبيق">⬇️</button>
-        <button class="icon-btn" data-theme-toggle title="تغيير الوضع">☀️</button>
-        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات">🔔<span class="dot hidden" data-badge></span></a>
-        <a class="icon-btn" href="profile.html" aria-label="حسابي">👤</a>
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
+        <a class="icon-btn" href="messages.html" aria-label="الرسائل" data-icon="send"></a>
+        <button class="icon-btn" data-theme-toggle data-icon="moon" aria-label="الوضع الليلي"></button>
       </div>
     </div>
   </header>
 
   <main class="wrap">
-    <div class="page-head">
-      <h1>اكتشاف</h1>
-      <p>ابحث عن ناس، منشورات، وتعليقات</p>
-    </div>
-
-    <form class="card card-pad" id="search-form">
-      <div class="input-group">
-        <input class="input" id="search-input" type="search" placeholder="اكتب اسم مستخدم أو كلمة..." autocomplete="off">
-        <button class="icon-btn" type="submit" aria-label="بحث">🔍</button>
+    <form id="search-form">
+      <div class="search-wrap">
+        <div class="search-field">
+          <span data-icon="search" data-icon-size="16"></span>
+          <input id="search-input" type="search" placeholder="ابحث" autocomplete="off" aria-label="بحث">
+        </div>
       </div>
-      <div class="chips top-gap" id="history-chips"></div>
     </form>
 
-    <section class="card top-gap" id="results-card" hidden>
-      <div class="card-pad">
-        <h2 class="section-title">🔎 نتائج البحث</h2>
-        <div id="search-results"></div>
-      </div>
+    <div class="chips" id="history-chips" style="padding:0 14px 12px"></div>
+
+    <section id="results-card" hidden>
+      <h2 class="section-title">نتائج البحث</h2>
+      <div id="search-results"></div>
     </section>
 
-    <section class="card top-gap">
-      <div class="card-pad">
-        <h2 class="section-title">📈 الأكثر تفاعلاً</h2>
-        <div id="trending-posts"></div>
-      </div>
-    </section>
+    <div class="grid-head">
+      <span data-icon="grid" data-icon-size="18"></span>
+      <strong>الأكثر تفاعلاً</strong>
+    </div>
+    <div class="grid" id="trending-posts"></div>
 
-    <section class="card top-gap">
-      <div class="card-pad">
-        <h2 class="section-title">#️⃣ هاشتاغات شائعة</h2>
-        <div class="chips" id="trending-hashtags"></div>
-      </div>
-    </section>
+    <h2 class="section-title">هاشتاغات شائعة</h2>
+    <div class="chips" id="trending-hashtags" style="padding:0 14px 14px"></div>
 
-    <section class="card top-gap">
-      <div class="card-pad">
-        <h2 class="section-title">👥 ناس تتابعهم</h2>
-        <div id="recommended-users"></div>
-      </div>
-    </section>
+    <h2 class="section-title">ناس تتابعهم</h2>
+    <div id="recommended-users" style="padding-bottom:12px"></div>
   </main>
 
-  <nav class="tabbar" aria-label="شريط التنقل">
-    <a href="index.html" data-nav><span class="ico">🏠</span>الرئيسية</a>
-    <a href="explore.html" data-nav><span class="ico">🔍</span>اكتشاف</a>
-    <a href="index.html#post-caption" class="tab-add"><span class="ico">+</span>نشر</a>
-    <a href="messages.html" data-nav><span class="ico">💬</span>الرسائل</a>
-    <a href="profile.html" data-nav><span class="ico">👤</span>البروفايل</a>
+  <nav class="tabbar" aria-label="التنقل الرئيسي">
+    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill"><span class="sr-only">الرئيسية</span></a>
+    <a href="explore.html" data-nav data-icon="search"><span class="sr-only">اكتشاف</span></a>
+    <a href="index.html#post-caption" class="tab-add" data-icon="plus-square"><span class="sr-only">نشر</span></a>
+    <a href="chat.html" data-nav data-icon="reels"><span class="sr-only">الغرفة العامة</span></a>
+    <a href="profile.html" data-nav class="tab-profile"><span class="tab-avatar" data-me-avatar>?</span><span class="sr-only">حسابي</span></a>
   </nav>
 
+  <script src="icons.js"></script>
   <script src="ui.js"></script>
   <script src="features.js"></script>
   <script>
@@ -93,24 +72,24 @@
       function renderResults(posts, emptyText) {
         const host = document.getElementById('search-results');
         if (!posts.length) {
-          host.innerHTML = '<div class="empty"><span class="big">🤷</span><p>' + SG.esc(emptyText || 'مفيش نتائج') + '</p></div>';
+          host.innerHTML = '<div class="empty"><p>' + SG.esc(emptyText || 'مفيش نتائج') + '</p></div>';
           return;
         }
         host.innerHTML = posts.map((post) => `
           <a class="list-row" href="index.html#post-${SG.esc(post.id)}">
             <div class="avatar">${SG.esc(SG.initial(post.user))}</div>
             <div class="meta grow">
-              <strong>@${SG.esc(post.user)}</strong>
+              <strong>${SG.esc(post.user)}</strong>
               <div class="muted truncate">${SG.esc(post.caption || 'منشور بدون تعليق')}</div>
             </div>
-            <span class="muted">❤️ ${Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0}</span>
+            <span class="muted">${Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0} إعجاب</span>
           </a>`).join('');
       }
 
       async function runSearch(term) {
         const card = document.getElementById('results-card');
         card.hidden = false;
-        document.getElementById('search-results').innerHTML = '<div class="skeleton" style="height:60px"></div>';
+        document.getElementById('search-results').innerHTML = '<div class="skeleton" style="height:56px;margin:6px 14px"></div>';
         try {
           const posts = await searchEngine.search(term);
           renderResults(posts, 'مفيش نتائج لـ "' + term + '"');
@@ -127,6 +106,18 @@
           `<button class="chip" data-term="${SG.esc(term)}">${SG.esc(term)}</button>`).join('');
       }
 
+      function tile(post) {
+        const likes = Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0;
+        const comments = (post.comments || []).length;
+        return `
+          <a class="tile" href="index.html#post-${SG.esc(post.id)}">
+            ${post.src
+              ? `<img src="${SG.esc(post.src)}" alt="منشور" loading="lazy">`
+              : `<div class="tile-text">${SG.esc((post.caption || 'منشور').slice(0, 60))}</div>`}
+            <span class="overlay">${likes} إعجاب · ${comments} تعليق</span>
+          </a>`;
+      }
+
       async function loadPanels() {
         try {
           const all = await SG.api('/api/posts');
@@ -134,16 +125,10 @@
           const posts = all.map((post) => ({
             post: post,
             score: (Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0) + (post.comments || []).length * 2
-          })).sort((a, b) => b.score - a.score).slice(0, 5).map((item) => item.post);
-          document.getElementById('trending-posts').innerHTML = posts.length ? posts.map((post) => `
-            <a class="list-row" href="index.html#post-${SG.esc(post.id)}">
-              <div class="avatar">${SG.esc(SG.initial(post.user))}</div>
-              <div class="meta grow">
-                <strong>@${SG.esc(post.user)}</strong>
-                <div class="muted truncate">${SG.esc(post.caption || 'منشور بدون تعليق')}</div>
-              </div>
-              <span class="muted">❤️ ${Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0}</span>
-            </a>`).join('') : '<div class="empty"><p>لسه مفيش منشورات</p></div>';
+          })).sort((a, b) => b.score - a.score).slice(0, 9).map((item) => item.post);
+          document.getElementById('trending-posts').innerHTML = posts.length
+            ? posts.map(tile).join('')
+            : '<div class="empty" style="grid-column:1/-1"><p>لسه مفيش منشورات</p></div>';
 
           const tags = hashtags.getTrendingTags(10);
           document.getElementById('trending-hashtags').innerHTML = tags.length
@@ -156,12 +141,12 @@
             return `
               <div class="list-row">
                 <div class="avatar">${SG.esc(SG.initial(name))}</div>
-                <div class="meta grow"><strong>@${SG.esc(name)}</strong></div>
+                <div class="meta grow"><strong>${SG.esc(name)}</strong></div>
                 <button class="btn btn-sm ${following ? 'btn-ghost' : 'btn-gold'}" data-follow="${SG.esc(name)}">
                   ${following ? 'متابع' : 'متابعة'}
                 </button>
               </div>`;
-          }).join('') : '<p class="muted">مفيش اقتراحات دلوقتي</p>';
+          }).join('') : '<p class="muted" style="padding:0 14px">مفيش اقتراحات دلوقتي</p>';
         } catch (err) {
           SG.toast(err.message, 'error');
         }
@@ -192,7 +177,7 @@
             follow.textContent = nowFollowing ? 'متابع' : 'متابعة';
             follow.classList.toggle('btn-gold', nowFollowing);
             follow.classList.toggle('btn-ghost', !nowFollowing);
-            SG.toast(nowFollowing ? 'بقيت تتابع @' + name : 'لغيت متابعة @' + name);
+            SG.toast(nowFollowing ? 'بقيت تتابع ' + name : 'لغيت متابعة ' + name);
           }
         });
       });

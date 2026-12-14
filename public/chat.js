@@ -17,7 +17,7 @@
     const mine = msg.from === me();
     const bubble = document.createElement('div');
     bubble.className = 'bubble ' + (mine ? 'me' : 'other');
-    bubble.innerHTML = (mine ? '' : `<span class="who">@${SG.esc(msg.from)}</span>`) + SG.esc(msg.text);
+    bubble.innerHTML = (mine ? '' : `<span class="who">${SG.esc(msg.from)}</span>`) + SG.esc(msg.text);
     host.appendChild(bubble);
   }
 
@@ -26,7 +26,7 @@
     host.innerHTML = '';
     seen.clear();
     if (!rows.length) {
-      host.innerHTML = '<div class="empty"><span class="big">🫧</span><p>الغرفة فاضية... ابدأ الكلام</p></div>';
+      host.innerHTML = '<div class="empty"><p>الغرفة فاضية... ابدأ الكلام</p></div>';
       return;
     }
     rows.forEach(appendMessage);
@@ -48,7 +48,7 @@
       rows.forEach(appendMessage);
       if (atBottom) box().scrollTop = box().scrollHeight;
     } catch (err) {
-      if (first) box().innerHTML = '<div class="empty"><span class="big">⚠️</span><p>مش قادر أجيب الرسائل دلوقتي</p></div>';
+      if (first) box().innerHTML = '<div class="empty"><p>مش قادر أجيب الرسائل دلوقتي</p></div>';
     }
   }
 

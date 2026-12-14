@@ -16,12 +16,12 @@
       const posts = await SG.api('/api/posts');
       feed.innerHTML = '';
       if (!posts.length) {
-        feed.innerHTML = '<div class="card empty"><span class="big">🌱</span><p>مفيش منشورات لسه. ابدأ أنت بأول صورة!</p></div>';
+        feed.innerHTML = '<div class="empty"><span class="big">' + SG.icon('camera') + '</span><p>لسه مفيش منشورات. ابدأ أول منشور ليك.</p></div>';
         return;
       }
       posts.forEach((post) => feed.appendChild(renderPost(post)));
     } catch (err) {
-      feed.innerHTML = '<div class="card empty"><span class="big">⚠️</span><p>مش قادر أجيب المنشورات دلوقتي.</p><button class="btn btn-ghost btn-sm top-gap" data-retry>حاول تاني</button></div>';
+      feed.innerHTML = '<div class="empty"><p>مش قادر أجيب المنشورات دلوقتي.</p><button class="btn btn-ghost btn-sm top-gap" data-retry>حاول تاني</button></div>';
       const retry = feed.querySelector('[data-retry]');
       if (retry) retry.addEventListener('click', loadFeed);
     }
@@ -46,35 +46,38 @@
       <header class="post-head">
         <div class="avatar">${SG.esc(SG.initial(post.user))}</div>
         <div class="post-user grow">
-          <strong class="truncate">@${SG.esc(post.user || 'ضيف')} ${badge}</strong>
-          <small>${SG.esc(SG.timeAgo(post.timestamp))}</small>
+          <strong class="truncate">${SG.esc(post.user || 'ضيف')} ${badge}</strong>
         </div>
-        ${mine ? '<button class="icon-btn" data-delete title="حذف المنشور">🗑️</button>' : ''}
+        ${mine ? `<button class="icon-btn" data-delete title="حذف المنشور" aria-label="حذف المنشور">${SG.icon('more')}</button>` : ''}
       </header>
-      ${post.caption ? `<p class="post-caption">${SG.esc(post.caption)}</p>` : ''}
       ${post.src ? `<div class="post-media"><img src="${SG.esc(post.src)}" alt="منشور ${SG.esc(post.user || '')}" loading="lazy"></div>` : ''}
       <div class="post-actions">
-        <button class="action-btn ${liked ? 'liked' : ''}" data-like aria-pressed="${liked}">
-          <span class="heart">${liked ? '❤️' : '🤍'}</span><span data-like-count>${likesCount(post)}</span>
+        <button class="icon-btn" data-like aria-pressed="${liked}" aria-label="إعجاب">
+          <span class="heart">${SG.icon(liked ? 'heart-fill' : 'heart')}</span>
         </button>
-        <button class="action-btn" data-focus-comment>💬 <span data-comment-count>${(post.comments || []).length}</span></button>
-        <button class="action-btn" data-share>🔗 مشاركة</button>
+        <button class="icon-btn" data-focus-comment aria-label="تعليق">${SG.icon('comment')}</button>
+        <button class="icon-btn" data-share aria-label="مشاركة">${SG.icon('share')}</button>
+        <button class="icon-btn save-btn" data-save aria-label="حفظ المنشور">${SG.icon('bookmark')}</button>
       </div>
+      <div class="post-likes">${SG.likesLabel(likesCount(post))}</div>
+      ${post.caption ? `<p class="post-caption"><span class="who">${SG.esc(post.user || 'ضيف')}</span>${SG.esc(post.caption)}</p>` : ''}
+      ${(post.comments || []).length ? `<button class="btn btn-link" style="padding:6px 14px 0;display:block" data-focus-comment>عرض كل التعليقات (<span data-comment-count>${post.comments.length}</span>)</button>` : ''}
+      <div class="post-time">${SG.esc(SG.timeAgo(post.timestamp))}</div>
       <div class="comments" data-comments>${commentsHtml(post.comments)}</div>
       <form class="comment-form" data-comment-form>
-        <input class="input" type="text" placeholder="اكتب تعليق..." maxlength="300" autocomplete="off">
-        <button class="btn btn-gold" type="submit">نشر</button>
+        <input class="input" type="text" placeholder="أضف تعليقًا..." maxlength="300" autocomplete="off">
+        <button class="btn btn-link" type="submit">نشر</button>
       </form>
     `;
     return article;
   }
 
   function commentsHtml(comments) {
-    if (!comments || !comments.length) return '<span class="empty-comments">كن أول واحد يعلّق 👀</span>';
+    if (!comments || !comments.length) return '<span class="empty-comments">كن أول واحد يعلّق.</span>';
     return comments.map((c) => `
       <div class="comment">
         <div class="avatar avatar-sm">${SG.esc(SG.initial(c.user))}</div>
-        <div class="txt"><strong>@${SG.esc(c.user)}</strong> ${SG.esc(c.text)}</div>
+        <div class="txt"><strong>${SG.esc(c.user)}</strong> ${SG.esc(c.text)}</div>
       </div>
     `).join('');
   }
@@ -108,8 +111,9 @@
           });
           btn.classList.toggle('liked', data.isLiked);
           btn.setAttribute('aria-pressed', String(data.isLiked));
-          btn.querySelector('.heart').textContent = data.isLiked ? '❤️' : '🤍';
-          btn.querySelector('[data-like-count]').textContent = data.likesCount;
+          btn.querySelector('.heart').innerHTML = SG.icon(data.isLiked ? 'heart-fill' : 'heart');
+          const likesEl = card.querySelector('.post-likes');
+          if (likesEl) likesEl.textContent = SG.likesLabel(data.likesCount);
         } catch (err) { SG.toast(err.message, 'error'); }
         return;
       }
@@ -117,6 +121,15 @@
       if (event.target.closest('[data-focus-comment]')) {
         const input = card.querySelector('[data-comment-form] input');
         if (input) input.focus();
+        return;
+      }
+
+      if (event.target.closest('[data-save]')) {
+        const save = event.target.closest('[data-save]');
+        const on = !save.classList.contains('saved');
+        save.classList.toggle('saved', on);
+        save.innerHTML = SG.icon(on ? 'bookmark-fill' : 'bookmark');
+        SG.toast(on ? 'تم حفظ المنشور' : 'تم إلغاء الحفظ');
         return;
       }
 
@@ -144,7 +157,8 @@
           method: 'POST', body: { currentUser: me(), text: text }
         });
         card.querySelector('[data-comments]').innerHTML = commentsHtml(data.comments);
-        card.querySelector('[data-comment-count]').textContent = data.comments.length;
+        const cc = card.querySelector('[data-comment-count]');
+        if (cc) cc.textContent = data.comments.length;
         input.value = '';
       } catch (err) { SG.toast(err.message, 'error'); }
     });

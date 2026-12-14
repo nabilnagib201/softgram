@@ -13,8 +13,8 @@
   })();
 
   const copy = {
-    login: { title: 'أهلاً بيك تاني 👋', sub: 'سجل دخولك عشان تنشر وتتفاعل مع أصحابك.', button: 'تسجيل الدخول' },
-    signup: { title: 'اعمل حساب جديد ✨', sub: 'دقيقة واحدة وتبقى جوه SoftGram.', button: 'إنشاء الحساب' }
+    login: { title: 'سجل الدخول إلى SoftGram', sub: 'سجل دخولك عشان تنشر وتتفاعل مع أصحابك.', button: 'تسجيل الدخول' },
+    signup: { title: 'اعمل حساب على SoftGram', sub: 'دقيقة واحدة وتبقى جوه SoftGram.', button: 'إنشاء الحساب' }
   };
 
   function setMode(next) {
@@ -59,7 +59,7 @@
       const data = await SG.api('/api/auth?action=login', { method: 'POST', body: { username, password } });
       SG.token.set(data.token);
       SG.user.set(data.username || username);
-      SG.toast(mode === 'signup' ? 'تم إنشاء حسابك 🎉' : 'تم تسجيل الدخول ✅');
+      SG.toast(mode === 'signup' ? 'تم إنشاء حسابك' : 'تم تسجيل الدخول');
       setTimeout(() => location.replace(nextPage), 400);
     } catch (err) {
       SG.toast(err.message, 'error');

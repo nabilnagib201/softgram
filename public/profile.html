@@ -3,68 +3,66 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>SoftGram — البروفايل</title>
-  <meta name="theme-color" content="#0a1712">
+  <title>SoftGram — حسابي</title>
+  <meta name="theme-color" content="#ffffff">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
   <link rel="stylesheet" href="style.css">
-  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'dark';</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'light';</script>
 </head>
 <body>
 
   <header class="app-header">
-    <div class="bar wrap">
-      <a class="brand" href="index.html"><span class="mark">S</span><span class="word" dir="ltr">Soft<b>Gram</b></span></a>
-      <nav class="nav-links" aria-label="التنقل الرئيسي">
-        <a href="index.html" data-nav>الرئيسية</a>
-        <a href="explore.html" data-nav>اكتشاف</a>
-        <a href="messages.html" data-nav>الرسائل</a>
-        <a href="chat.html" data-nav>الشات العام</a>
-        <a href="notifications.html" data-nav>الإشعارات</a>
-        <a href="profile.html" data-nav>البروفايل</a>
-      </nav>
+    <div class="bar">
+      <a class="brand" href="index.html" aria-label="SoftGram"><span class="wordmark">SoftGram</span></a>
       <div class="header-actions">
-        <button class="icon-btn hidden" data-install title="ثبّت التطبيق">⬇️</button>
-        <button class="icon-btn" data-theme-toggle title="تغيير الوضع">☀️</button>
-        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات">🔔<span class="dot hidden" data-badge></span></a>
-        <a class="icon-btn" href="profile.html" aria-label="حسابي">👤</a>
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
+        <a class="icon-btn" href="messages.html" aria-label="الرسائل" data-icon="send"></a>
+        <button class="icon-btn" data-theme-toggle data-icon="moon" aria-label="الوضع الليلي"></button>
       </div>
     </div>
   </header>
 
   <main class="wrap">
-    <section class="card top-gap">
-      <div class="profile-head">
-        <div class="avatar avatar-lg" id="profile-avatar">?</div>
-        <div class="info grow">
-          <h2 id="profile-name" class="truncate">مستخدم</h2>
-          <p class="muted" id="profile-username">@user</p>
-          <div class="profile-stats">
-            <div class="stat"><b id="stat-posts">0</b><span>منشور</span></div>
-            <div class="stat"><b id="stat-followers">0</b><span>متابِع</span></div>
-            <div class="stat"><b id="stat-following">0</b><span>يتابع</span></div>
-          </div>
-        </div>
-      </div>
-      <div class="row card-pad" style="border-top:1px solid var(--border-soft); gap:8px; flex-wrap:wrap">
-        <button class="btn btn-sm btn-ghost" id="export-btn">⬇️ نسخة احتياطية</button>
-        <button class="btn btn-sm btn-ghost" id="theme-btn">🌗 تغيير الوضع</button>
-        <button class="btn btn-sm btn-danger" id="logout-btn">🚪 تسجيل الخروج</button>
+    <section class="profile-top">
+      <div class="avatar avatar-lg" id="profile-avatar">?</div>
+      <div class="profile-stats">
+        <div class="stat"><b id="stat-posts">0</b><span>منشور</span></div>
+        <div class="stat"><b id="stat-followers">0</b><span>متابِع</span></div>
+        <div class="stat"><b id="stat-following">0</b><span>يتابع</span></div>
       </div>
     </section>
 
-    <h2 class="section-title top-gap">🖼️ منشوراتي</h2>
+    <div class="profile-bio">
+      <h2 id="profile-name" class="truncate">مستخدم</h2>
+      <div class="username" id="profile-username">user</div>
+      <p class="bio muted">SoftGram · حساب شخصي</p>
+    </div>
+
+    <div class="profile-actions">
+      <button class="btn btn-ghost" id="export-btn">نسخة احتياطية</button>
+      <button class="btn btn-ghost" id="theme-btn">تغيير الوضع</button>
+      <button class="btn btn-ghost" id="logout-btn">تسجيل الخروج</button>
+    </div>
+
+    <div class="profile-tabs" role="tablist">
+      <button class="tab active" role="tab" aria-selected="true" data-icon="grid" data-icon-size="22"><span class="sr-only">المنشورات</span></button>
+      <button class="tab" role="tab" aria-selected="false" data-icon="bookmark" data-icon-size="22"><span class="sr-only">المحفوظات</span></button>
+      <button class="tab" role="tab" aria-selected="false" data-icon="user" data-icon-size="22"><span class="sr-only">المتابعون</span></button>
+    </div>
+
     <div class="grid" id="user-posts-grid"></div>
   </main>
 
-  <nav class="tabbar" aria-label="شريط التنقل">
-    <a href="index.html" data-nav><span class="ico">🏠</span>الرئيسية</a>
-    <a href="explore.html" data-nav><span class="ico">🔍</span>اكتشاف</a>
-    <a href="index.html#post-caption" class="tab-add"><span class="ico">+</span>نشر</a>
-    <a href="messages.html" data-nav><span class="ico">💬</span>الرسائل</a>
-    <a href="profile.html" data-nav><span class="ico">👤</span>البروفايل</a>
+  <nav class="tabbar" aria-label="التنقل الرئيسي">
+    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill"><span class="sr-only">الرئيسية</span></a>
+    <a href="explore.html" data-nav data-icon="search"><span class="sr-only">اكتشاف</span></a>
+    <a href="index.html#post-caption" class="tab-add" data-icon="plus-square"><span class="sr-only">نشر</span></a>
+    <a href="chat.html" data-nav data-icon="reels"><span class="sr-only">الغرفة العامة</span></a>
+    <a href="profile.html" data-nav class="tab-profile"><span class="tab-avatar" data-me-avatar>?</span><span class="sr-only">حسابي</span></a>
   </nav>
 
+  <script src="icons.js"></script>
   <script src="ui.js"></script>
   <script src="features.js"></script>
   <script>
@@ -75,7 +73,9 @@
       async function load() {
         const current = me();
         document.getElementById('profile-name').textContent = current;
-        document.getElementById('profile-username').textContent = '@' + current;
+        const uname = document.getElementById('profile-username');
+        uname.textContent = current;
+        uname.classList.toggle('hidden', current.trim().toLowerCase() === (document.getElementById('profile-name').textContent || '').trim().toLowerCase());
         document.getElementById('profile-avatar').textContent = SG.initial(current);
 
         document.getElementById('stat-followers').textContent = followSystem.getFollowers(current).length;
@@ -89,7 +89,7 @@
           document.getElementById('stat-posts').textContent = mine.length;
 
           if (!mine.length) {
-            grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big">🖼️</span><p>لسه مفيش منشورات. ابدأ من الرئيسية.</p></div>';
+            grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>لسه مفيش منشورات. ابدأ من الرئيسية.</p></div>';
             return;
           }
           grid.innerHTML = mine.map((post) => {
@@ -98,8 +98,8 @@
               <a class="tile" href="index.html#post-${SG.esc(post.id)}">
                 ${post.src
                   ? `<img src="${SG.esc(post.src)}" alt="منشور" loading="lazy">`
-                  : `<div class="avatar" style="width:100%;height:100%;border-radius:0;border:0">${SG.esc(post.caption ? post.caption.slice(0, 40) : '📝')}</div>`}
-                <span class="overlay">❤️ ${likes} · 💬 ${(post.comments || []).length}</span>
+                  : `<div class="tile-text">${SG.esc((post.caption || 'منشور').slice(0, 50))}</div>`}
+                <span class="overlay">${likes} إعجاب · ${(post.comments || []).length} تعليق</span>
               </a>`;
           }).join('');
         } catch (err) {

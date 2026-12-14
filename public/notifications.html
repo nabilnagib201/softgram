@@ -4,63 +4,49 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>SoftGram — الإشعارات</title>
-  <meta name="theme-color" content="#0a1712">
+  <meta name="theme-color" content="#ffffff">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
   <link rel="stylesheet" href="style.css">
-  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'dark';</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'light';</script>
 </head>
 <body>
 
   <header class="app-header">
-    <div class="bar wrap">
-      <a class="brand" href="index.html"><span class="mark">S</span><span class="word" dir="ltr">Soft<b>Gram</b></span></a>
-      <nav class="nav-links" aria-label="التنقل الرئيسي">
-        <a href="index.html" data-nav>الرئيسية</a>
-        <a href="explore.html" data-nav>اكتشاف</a>
-        <a href="messages.html" data-nav>الرسائل</a>
-        <a href="chat.html" data-nav>الشات العام</a>
-        <a href="notifications.html" data-nav>الإشعارات</a>
-        <a href="profile.html" data-nav>البروفايل</a>
-      </nav>
+    <div class="bar">
+      <a class="brand" href="index.html" aria-label="SoftGram"><span class="wordmark">SoftGram</span></a>
       <div class="header-actions">
-        <button class="icon-btn hidden" data-install title="ثبّت التطبيق">⬇️</button>
-        <button class="icon-btn" data-theme-toggle title="تغيير الوضع">☀️</button>
-        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات">🔔<span class="dot hidden" data-badge></span></a>
-        <a class="icon-btn" href="profile.html" aria-label="حسابي">👤</a>
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
+        <a class="icon-btn" href="messages.html" aria-label="الرسائل" data-icon="send"></a>
+        <button class="icon-btn" data-theme-toggle data-icon="moon" aria-label="الوضع الليلي"></button>
       </div>
     </div>
   </header>
 
   <main class="wrap">
-    <div class="page-head">
-      <h1>الإشعارات</h1>
-      <p>آخر التفاعلات على حسابك</p>
+    <div class="dm-list-head" style="padding:14px 14px 6px">
+      <strong class="grow" style="font-size:16px">الإشعارات</strong>
+      <button class="btn btn-link" id="clear-all">مسح الكل</button>
     </div>
-
-    <section class="card">
-      <div class="row-between card-pad" style="border-bottom:1px solid var(--border-soft)">
-        <strong id="notif-count">0 إشعار</strong>
-        <button class="btn btn-sm btn-ghost" id="clear-all">مسح الكل</button>
-      </div>
-      <div id="notifications-list"></div>
-    </section>
+    <div class="muted" id="notif-count" style="padding:0 14px 8px">0 إشعار</div>
+    <div id="notifications-list"></div>
   </main>
 
-  <nav class="tabbar" aria-label="شريط التنقل">
-    <a href="index.html" data-nav><span class="ico">🏠</span>الرئيسية</a>
-    <a href="explore.html" data-nav><span class="ico">🔍</span>اكتشاف</a>
-    <a href="index.html#post-caption" class="tab-add"><span class="ico">+</span>نشر</a>
-    <a href="messages.html" data-nav><span class="ico">💬</span>الرسائل</a>
-    <a href="profile.html" data-nav><span class="ico">👤</span>البروفايل</a>
+  <nav class="tabbar" aria-label="التنقل الرئيسي">
+    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill"><span class="sr-only">الرئيسية</span></a>
+    <a href="explore.html" data-nav data-icon="search"><span class="sr-only">اكتشاف</span></a>
+    <a href="index.html#post-caption" class="tab-add" data-icon="plus-square"><span class="sr-only">نشر</span></a>
+    <a href="messages.html" data-nav data-also="chat.html" data-icon="reels"><span class="sr-only">الرسائل</span></a>
+    <a href="profile.html" data-nav class="tab-profile"><span class="tab-avatar" data-me-avatar>?</span><span class="sr-only">حسابي</span></a>
   </nav>
 
+  <script src="icons.js"></script>
   <script src="ui.js"></script>
   <script src="features.js"></script>
   <script>
     (function () {
       const SG = window.SG;
-      const icons = { like: '❤️', comment: '💬', follow: '👤', dm: '✉️', info: '🔔' };
+      const icons = { like: 'heart', comment: 'comment', follow: 'user-plus', dm: 'send', info: 'bell' };
 
       function render() {
         const list = notificationSystem.getNotifications();
@@ -68,13 +54,13 @@
         document.getElementById('notif-count').textContent = list.length + ' إشعار';
 
         if (!list.length) {
-          host.innerHTML = '<div class="empty"><span class="big">📭</span><p>مفيش إشعارات لسه</p></div>';
+          host.innerHTML = '<div class="empty"><p>مفيش إشعارات لسه</p></div>';
           return;
         }
 
         host.innerHTML = list.map((notif) => `
           <div class="notif ${notif.read ? '' : 'unread'}">
-            <div class="ico">${icons[notif.type] || icons.info}</div>
+            <div class="ico">${SG.icon(icons[notif.type] || icons.info)}</div>
             <div class="grow">
               <div class="txt">${SG.esc(notif.text)}</div>
               <div class="time">${SG.esc(SG.timeAgo(notif.timestamp))}</div>
@@ -85,7 +71,6 @@
       document.addEventListener('DOMContentLoaded', () => {
         if (!SG.requireAuth()) return;
         render();
-        // نعلّم الكل كمقروء بعد العرض
         setTimeout(() => { notificationSystem.markAllAsRead(); }, 900);
 
         document.getElementById('clear-all').addEventListener('click', () => {

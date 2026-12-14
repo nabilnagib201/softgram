@@ -3,61 +3,54 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>SoftGram — الشات العام</title>
-  <meta name="theme-color" content="#0a1712">
+  <title>SoftGram — الغرفة العامة</title>
+  <meta name="theme-color" content="#ffffff">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
   <link rel="stylesheet" href="style.css">
-  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'dark';</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'light';</script>
 </head>
 <body>
 
   <header class="app-header">
-    <div class="bar wrap">
-      <a class="brand" href="index.html"><span class="mark">S</span><span class="word" dir="ltr">Soft<b>Gram</b></span></a>
-      <nav class="nav-links" aria-label="التنقل الرئيسي">
-        <a href="index.html" data-nav>الرئيسية</a>
-        <a href="explore.html" data-nav>اكتشاف</a>
-        <a href="messages.html" data-nav data-also="chat.html">الرسائل</a>
-        <a href="chat.html" data-nav>الشات العام</a>
-        <a href="notifications.html" data-nav>الإشعارات</a>
-        <a href="profile.html" data-nav>البروفايل</a>
-      </nav>
+    <div class="bar">
+      <a class="brand" href="index.html" aria-label="SoftGram"><span class="wordmark">SoftGram</span></a>
       <div class="header-actions">
-        <button class="icon-btn hidden" data-install title="ثبّت التطبيق">⬇️</button>
-        <button class="icon-btn" data-theme-toggle title="تغيير الوضع">☀️</button>
-        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات">🔔<span class="dot hidden" data-badge></span></a>
-        <a class="icon-btn" href="profile.html" aria-label="حسابي">👤</a>
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
+        <a class="icon-btn" href="messages.html" aria-label="الرسائل" data-icon="send"></a>
+        <button class="icon-btn" data-theme-toggle data-icon="moon" aria-label="الوضع الليلي"></button>
       </div>
     </div>
   </header>
 
   <main class="wrap page-fill">
 
-    <section class="card dm-thread" aria-label="غرفة الدردشة العامة">
+    <section class="dm-thread" aria-label="الغرفة العامة">
       <div class="dm-thread-head">
-        <div class="avatar">💬</div>
+        <div class="avatar">ع</div>
         <strong class="grow">الغرفة العامة</strong>
+        <span class="muted">الكل</span>
       </div>
-      <p class="hint hidden" id="typing-indicator" style="padding:6px 14px"></p>
+      <p class="hint hidden" id="typing-indicator" style="padding:4px 14px 0"></p>
       <div class="scroller" id="chat-box">
-        <div class="skeleton" style="height:52px"></div>
+        <div class="skeleton" style="height:46px;width:70%"></div>
       </div>
       <form class="composer-bar" id="chat-form">
         <input class="input" id="chat-input" placeholder="اكتب رسالة للكل..." autocomplete="off" maxlength="500">
-        <button class="btn btn-gold" type="submit" aria-label="إرسال">➤</button>
+        <button class="btn" type="submit" aria-label="إرسال" data-icon="send"></button>
       </form>
     </section>
   </main>
 
-  <nav class="tabbar" aria-label="شريط التنقل">
-    <a href="index.html" data-nav><span class="ico">🏠</span>الرئيسية</a>
-    <a href="explore.html" data-nav><span class="ico">🔍</span>اكتشاف</a>
-    <a href="index.html#post-caption" class="tab-add"><span class="ico">+</span>نشر</a>
-    <a href="chat.html" data-nav><span class="ico">💬</span>الرسائل</a>
-    <a href="profile.html" data-nav><span class="ico">👤</span>البروفايل</a>
+  <nav class="tabbar" aria-label="التنقل الرئيسي">
+    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill"><span class="sr-only">الرئيسية</span></a>
+    <a href="explore.html" data-nav data-icon="search"><span class="sr-only">اكتشاف</span></a>
+    <a href="index.html#post-caption" class="tab-add" data-icon="plus-square"><span class="sr-only">نشر</span></a>
+    <a href="chat.html" data-nav data-icon="reels"><span class="sr-only">الغرفة العامة</span></a>
+    <a href="profile.html" data-nav class="tab-profile"><span class="tab-avatar" data-me-avatar>?</span><span class="sr-only">حسابي</span></a>
   </nav>
 
+  <script src="icons.js"></script>
   <script src="ui.js"></script>
   <script src="features.js"></script>
   <script src="chat.js"></script>
