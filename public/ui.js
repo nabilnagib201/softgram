@@ -55,10 +55,22 @@
   SG.api = async (path, options) => {
     const opts = Object.assign({}, options || {});
     opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    // كل طلب بياخد توكن الجلسة، والسيرفر هو اللي بيحدد مين صاحب الطلب
+    const token = SG.token.get();
+    if (token) opts.headers.Authorization = 'Bearer ' + token;
     if (opts.body && typeof opts.body !== 'string') opts.body = JSON.stringify(opts.body);
     const res = await fetch(path, opts);
     let data = null;
     try { data = await res.json(); } catch (e) { /* body may be empty */ }
+    if (res.status === 401) {
+      // التوكن انتهى أو مش صالح: نمسح الجلسة ونرجع لتسجيل الدخول
+      SG.token.set('');
+      SG.user.set('');
+      if (!/login\.html/i.test(location.pathname)) {
+        const next = encodeURIComponent(location.pathname.split('/').pop() + location.search);
+        location.replace('login.html?next=' + next);
+      }
+    }
     if (!res.ok) {
       const msg = (data && (data.error || data.message)) || 'حدث خطأ، جرّب تاني';
       const err = new Error(msg);

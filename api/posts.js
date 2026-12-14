@@ -5,6 +5,7 @@
 // ============================================================
 
 const { query, readyDb, text, body, MAX_POSTS } = require('./_db');
+const { requireUser, ensureSame } = require('./_auth');
 
 const MAX_IMAGE_CHARS = 3800000; // ~2.8 ميجا بعد فك الترميز
 const MAX_CAPTION = 500;
@@ -57,10 +58,18 @@ async function findPost(id) {
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
+
+  /* كل الكتابة محتاجة توكن سليم — قبل أي لمسة للداتابيز */
+  const isWrite = req.method === 'POST' || req.method === 'DELETE';
+  let session = '';
+  if (isWrite) {
+    session = requireUser(req, res);
+    if (!session) return;
+  }
 
   await readyDb();
 
@@ -86,11 +95,12 @@ module.exports = async (req, res) => {
   /* ---------- حذف ---------- */
   if (req.method === 'DELETE') {
     const id = String(q.id || '');
-    const owner = String(q.user || '');
+    const owner = ensureSame(session, q.user, res);
+    if (!owner) return;
     const found = await query('SELECT id, username FROM posts WHERE id = $1', [id]);
     const post = found.rows[0];
     if (!post) return res.status(404).json({ error: 'المنشور غير موجود' });
-    if (!owner || post.username !== owner.toLowerCase()) {
+    if (post.username !== owner) {
       return res.status(403).json({ error: 'مش مسموح تحذف منشور مش بتاعك' });
     }
     await query('DELETE FROM posts WHERE id = $1', [id]);
@@ -105,7 +115,8 @@ module.exports = async (req, res) => {
 
   /* ---------- منشور جديد ---------- */
   if (!action) {
-    const user = text(data.user, 24).toLowerCase();
+    const user = ensureSame(session, data.user, res);
+    if (!user) return;
     const caption = text(data.caption, MAX_CAPTION);
     const src = typeof data.src === 'string' ? data.src : '';
 
@@ -135,7 +146,8 @@ module.exports = async (req, res) => {
   const postId = String(q.postId || '');
   const existing = await query('SELECT id FROM posts WHERE id = $1', [postId]);
   if (existing.rowCount === 0) return res.status(404).json({ error: 'المنشور غير موجود' });
-  const currentUser = text(data.currentUser, 24).toLowerCase();
+  const currentUser = ensureSame(session, data.currentUser, res);
+  if (!currentUser) return;
 
   /* ---------- إعجاب ---------- */
   if (action === 'like') {

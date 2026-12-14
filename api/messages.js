@@ -4,6 +4,7 @@
 // ============================================================
 
 const { query, readyDb, text, body, MAX_MESSAGES } = require('./_db');
+const { requireUser, ensureSame } = require('./_auth');
 
 const ROOM = 'عام';
 const MAX_TEXT = 500;
@@ -19,10 +20,17 @@ const FIELDS = `
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
+
+  /* الإرسال محتاج توكن سليم — قبل أي لمسة للداتابيز */
+  let session = '';
+  if (req.method === 'POST') {
+    session = requireUser(req, res);
+    if (!session) return;
+  }
 
   await readyDb();
 
@@ -59,7 +67,8 @@ module.exports = async (req, res) => {
 
   if (req.method === 'POST') {
     const data = body(req);
-    const from = text(data.from, 24).toLowerCase();
+    const from = ensureSame(session, data.from, res);
+    if (!from) return;
     const to = data.to === ROOM ? ROOM : text(data.to, 24).toLowerCase();
     const message = text(data.text, MAX_TEXT);
 

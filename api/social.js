@@ -15,6 +15,7 @@ const {
   MAX_NOTIFICATIONS,
   STORY_HOURS
 } = require('./_db');
+const { requireUser, ensureSame } = require('./_auth');
 
 const MAX_BIO = 160;
 const MAX_DISPLAY = 32;
@@ -163,10 +164,17 @@ async function notify(target, payload) {
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
+
+  /* كل الكتابة محتاجة توكن سليم — قبل أي لمسة للداتابيز */
+  let session = '';
+  if (req.method === 'POST') {
+    session = requireUser(req, res);
+    if (!session) return;
+  }
 
   await readyDb();
 
@@ -273,7 +281,8 @@ module.exports = async (req, res) => {
   }
 
   /* ======================= POST ======================= */
-  const current = norm(data.current);
+  const current = ensureSame(session, data.current, res);
+  if (!current) return;
 
   if (action === 'follow' || action === 'unfollow') {
     const target = norm(data.target);

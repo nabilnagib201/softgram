@@ -4,41 +4,8 @@
 // بعد أي إعادة تشغيل.
 // ============================================================
 
-const crypto = require('crypto');
 const { query, readyDb, hashPassword, body } = require('./_db');
-
-const SECRET = process.env.SOFTWEB_SECRET || process.env.SOFTGRAM_SECRET || 'softweb-demo-secret-2026';
-const TOKEN_DAYS = 30;
-
-function b64url(value) {
-  return Buffer.from(value, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function sign(payload) {
-  return crypto.createHmac('sha256', SECRET).update(payload).digest('base64')
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function createToken(username) {
-  const payload = b64url(username + '|' + (Date.now() + TOKEN_DAYS * 86400000));
-  return 'sg1.' + payload + '.' + sign(payload);
-}
-
-function readToken(token) {
-  if (!token || typeof token !== 'string') return null;
-  const parts = token.trim().split('.');
-  if (parts.length !== 3 || parts[0] !== 'sg1') return null;
-  if (sign(parts[1]) !== parts[2]) return null;
-  let decoded;
-  try {
-    decoded = Buffer.from(parts[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-  } catch (err) {
-    return null;
-  }
-  const [username, expiry] = decoded.split('|');
-  if (!username || !expiry || Number(expiry) < Date.now()) return null;
-  return { username: username };
-}
+const { createToken, bearer, readToken } = require('./_auth');
 
 function cleanUsername(value) {
   return String(value || '').trim().toLowerCase().slice(0, 24);
@@ -74,7 +41,13 @@ module.exports = async (req, res) => {
     if (!user || user.pass_hash !== hashPassword(password)) {
       return res.status(401).json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
     }
-    return res.status(200).json({ success: true, token: createToken(user.username), username: user.username });
+    let token;
+    try {
+      token = createToken(user.username);
+    } catch (err) {
+      return res.status(500).json({ error: 'إعدادات السيرفر ناقصة، جرّب تاني بعد شوية' });
+    }
+    return res.status(200).json({ success: true, token: token, username: user.username });
   }
 
   if (req.method === 'POST' && action === 'signup') {
@@ -103,7 +76,7 @@ module.exports = async (req, res) => {
   }
 
   if (action === 'verify') {
-    const session = readToken(req.headers.authorization || req.headers.Authorization);
+    const session = readToken(bearer(req));
     if (session) return res.status(200).json({ valid: true, username: session.username });
     return res.status(401).json({ valid: false });
   }
