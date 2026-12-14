@@ -3,56 +3,67 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>SoftWeb — الغرفة العامة</title>
-  <meta name="theme-color" content="#ffffff">
+  <title>SoftWeb — الغرفة</title>
+  <meta name="theme-color" content="#f4eee1">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="style.css">
-  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'light';</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');document.documentElement.style.setProperty('--scale', localStorage.getItem('sg_scale') || 1);</script>
 </head>
 <body>
 
+  <a class="skip-link" href="#main">تخطي للمحتوى</a>
+
   <header class="app-header">
     <div class="bar">
-      <a class="brand" href="index.html" aria-label="SoftWeb"><span class="wordmark">SoftWeb</span></a>
+      <a class="brand" href="index.html" aria-label="SoftWeb — الصفحة الرئيسية">
+        <span class="mark" data-brand-mark></span>
+        <span class="wordmark">Soft<span>Web</span></span>
+      </a>
       <div class="header-actions">
-        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
+        <button class="icon-btn" data-text-toggle aria-label="حجم الخط" data-icon="type"></button>
+        <button class="icon-btn" data-theme-toggle aria-label="الوضع الليلي" data-icon="moon"></button>
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="bell"><span class="dot hidden" data-badge></span></a>
         <a class="icon-btn" href="messages.html" aria-label="الرسائل" data-icon="send"></a>
-        <button class="icon-btn" data-theme-toggle data-icon="moon" aria-label="الوضع الليلي"></button>
       </div>
     </div>
   </header>
 
-  <main class="wrap page-fill">
-
+  <main class="wrap page-fill" id="main">
+    <h1 class="sr-only">الغرفة العامة</h1>
     <section class="dm-thread" aria-label="الغرفة العامة">
       <div class="dm-thread-head">
-        <div class="avatar">ع</div>
+        <div class="avatar" data-avatar="الغرفة" aria-hidden="true">غ</div>
         <strong class="grow">الغرفة العامة</strong>
-        <span class="muted">الكل</span>
+        <span class="muted">الكل هنا</span>
       </div>
       <p class="hint hidden" id="typing-indicator" style="padding:4px 14px 0"></p>
-      <div class="scroller" id="chat-box">
+      <div class="scroller" id="chat-box" aria-live="polite" aria-label="رسائل الغرفة">
         <div class="skeleton" style="height:46px;width:70%"></div>
       </div>
       <form class="composer-bar" id="chat-form">
-        <input class="input" id="chat-input" placeholder="اكتب رسالة للكل..." autocomplete="off" maxlength="500">
+        <label class="sr-only" for="chat-input">اكتب رسالة للغرفة</label>
+        <input class="input" id="chat-input" placeholder="اكتب رسالة للكل…" autocomplete="off" maxlength="500" enterkeyhint="send">
         <button class="btn" type="submit" aria-label="إرسال" data-icon="send"></button>
       </form>
     </section>
   </main>
 
   <nav class="tabbar" aria-label="التنقل الرئيسي">
-    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill"><span class="sr-only">الرئيسية</span></a>
-    <a href="explore.html" data-nav data-icon="search"><span class="sr-only">اكتشاف</span></a>
-    <a href="index.html#post-caption" class="tab-add" data-icon="plus-square"><span class="sr-only">نشر</span></a>
-    <a href="chat.html" data-nav data-icon="reels"><span class="sr-only">الغرفة العامة</span></a>
-    <a href="profile.html" data-nav class="tab-profile"><span class="tab-avatar" data-me-avatar>?</span><span class="sr-only">حسابي</span></a>
+    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill">الخيط</a>
+    <a href="explore.html" data-nav data-icon="search">الشبكة</a>
+    <a href="index.html#post-caption" class="tab-add" aria-label="منشور جديد" data-icon="plus"></a>
+    <a href="chat.html" data-nav data-also="messages.html" data-icon="reels">الغرفة</a>
+    <a href="profile.html" data-nav aria-label="حسابي"><span class="tab-avatar" data-me-avatar aria-hidden="true">؟</span><span aria-hidden="true">حسابي</span></a>
   </nav>
 
   <script src="icons.js"></script>
   <script src="ui.js"></script>
   <script src="features.js"></script>
   <script src="chat.js"></script>
+  <script>SG.qsa('[data-brand-mark]').forEach((el) => { el.innerHTML = SG.markSvg(21); });</script>
 </body>
 </html>

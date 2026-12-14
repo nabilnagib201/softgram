@@ -1,97 +1,208 @@
 /* ============================================================
    SoftWeb — منطق الصفحة الرئيسية (app.js)
+   الخيط: منشورات بترتيب الكلام أول، ردود على شكل خيط، وتحميل تدريجي.
    ============================================================ */
 (function () {
   const SG = window.SG;
   const me = () => SG.user.get();
+  const PAGE = 20;
+  const FEED_CACHE = 'feed_v2';
+
   let pendingImage = null;
   let cameraStream = null;
+  const state = { posts: [], cursor: null, done: false, loading: false };
 
   const profileHref = (user) => 'profile.html?u=' + encodeURIComponent(user || '');
   const postHref = (id) => 'post.html?id=' + encodeURIComponent(id || '');
 
-  /* ---------------- feed ---------------- */
-  async function loadFeed() {
-    const feed = document.getElementById('feed');
-    if (!feed) return;
-    feed.innerHTML = '<div class="skeleton skeleton-post"></div><div class="skeleton skeleton-post"></div>';
-    try {
-      const posts = await SG.api('/api/posts');
-      feed.innerHTML = '';
-      if (!posts.length) {
-        feed.innerHTML = '<div class="empty"><span class="big">' + SG.icon('camera') + '</span><p>لسه مفيش منشورات. ابدأ أول منشور ليك.</p></div>';
-        return;
-      }
-      posts.forEach((post) => feed.appendChild(renderPost(post)));
-    } catch (err) {
-      feed.innerHTML = '<div class="empty"><p>مش قادر أجيب المنشورات دلوقتي.</p><button class="btn btn-ghost btn-sm top-gap" data-retry>حاول تاني</button></div>';
-      const retry = feed.querySelector('[data-retry]');
-      if (retry) retry.addEventListener('click', loadFeed);
-    }
+  /* ---------------- أدوات عرض ---------------- */
+  function badgeFor(user) {
+    return typeof verificationSystem !== 'undefined' ? verificationSystem.getBadgeHtml(user) : '';
   }
 
-  function likesCount(post) {
-    return Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0;
+  function likesOf(post) {
+    if (Array.isArray(post.likes)) return post.likes.length;
+    return Number(post.likesCount) || 0;
+  }
+
+  function commentsOf(post) {
+    return Array.isArray(post.comments) ? post.comments : [];
+  }
+
+  function countOf(post) {
+    return post.commentCount != null ? Number(post.commentCount) : commentsOf(post).length;
+  }
+
+  function isLiked(post, current) {
+    if (typeof post.liked === 'boolean') return post.liked;
+    return Array.isArray(post.likes) && current ? post.likes.includes(current) : false;
+  }
+
+  function commentsHtml(post, limit) {
+    const list = commentsOf(post);
+    const total = countOf(post);
+    if (!list.length) return '<span class="empty-comments">لسه مفيش ردود — ابدأ الخيط.</span>';
+    const shown = limit ? list.slice(0, limit) : list;
+    const rows = shown.map((c) => {
+      const name = c.name || c.user;
+      return '<div class="comment">' +
+        '<a class="avatar avatar-sm" data-avatar="' + SG.esc(c.user || '') + '" href="' + profileHref(c.user) + '" aria-hidden="true" tabindex="-1">' + SG.esc(SG.initial(name)) + '</a>' +
+        '<div class="txt"><a href="' + profileHref(c.user) + '"><strong>' + SG.esc(name) + '</strong></a> ' + SG.esc(c.text) + '</div>' +
+        '</div>';
+    }).join('');
+    const more = total > shown.length
+      ? '<a class="more-comments" href="' + postHref(post.id) + '">عرض باقي الردود (' + total + ')</a>'
+      : '';
+    return rows + more;
+  }
+
+  function actionsHtml(post) {
+    const current = me();
+    const liked = isLiked(post, current);
+    const saved = typeof saveSystem !== 'undefined' && saveSystem.isSaved(post.id);
+    const likes = likesOf(post);
+    return '' +
+      '<button class="act like' + (liked ? ' liked' : '') + '" data-like aria-pressed="' + liked + '" aria-label="' + (liked ? 'إلغاء الإعجاب' : 'إعجاب') + '">' +
+        '<span class="heart">' + SG.icon(liked ? 'heart-fill' : 'heart') + '</span>' +
+        '<span class="n num" data-like-count>' + (likes ? SG.shortNumber(likes) : '') + '</span>' +
+        '<span class="lbl">' + (liked ? 'أعجبني' : 'أعجبني') + '</span>' +
+      '</button>' +
+      '<button class="act" data-focus-comment aria-label="اكتب رد">' + SG.icon('comment') +
+        '<span class="n num">' + (countOf(post) || '') + '</span><span class="lbl">رد</span></button>' +
+      '<button class="act" data-share aria-label="شارك المنشور">' + SG.icon('share') + '</button>' +
+      '<button class="act save-btn' + (saved ? ' saved' : '') + '" data-save aria-pressed="' + saved + '" aria-label="' + (saved ? 'إزالة من المحفوظات' : 'حفظ المنشور') + '">' +
+        SG.icon(saved ? 'bookmark-fill' : 'bookmark') + '</button>';
   }
 
   function renderPost(post) {
     const current = me();
-    const liked = Array.isArray(post.likes) && current ? post.likes.includes(current) : false;
-    const badge = typeof verificationSystem !== 'undefined' ? verificationSystem.getBadgeHtml(post.user) : '';
+    const who = post.displayName || SG.name(post.user) || 'ضيف';
     const mine = current && post.user === current;
     const canDelete = mine || (!!current && typeof verificationSystem !== 'undefined' && verificationSystem.isAdmin(current));
-    const who = post.displayName || post.user || 'ضيف';
-    const saved = typeof saveSystem !== 'undefined' && saveSystem.isSaved(post.id);
+    const caption = post.caption ? SG.esc(post.caption).replace(/(#[\w\u0600-\u06FF_]+)/g, '<span class="tag">$1</span>') : '';
+    const alt = (post.caption || ('منشور من ' + who)).slice(0, 120);
 
     const article = document.createElement('article');
     article.className = 'post';
     article.id = 'post-' + post.id;
     article.dataset.postId = post.id;
     article.dataset.user = post.user || '';
+    article.style.setProperty('--thread-color', SG.avatarHue(post.user || who));
 
-    article.innerHTML = `
-      <header class="post-head">
-        <a class="avatar" data-avatar="${SG.esc(post.user || '')}" href="${profileHref(post.user)}" aria-label="حساب ${SG.esc(who)}">${SG.esc(SG.initial(who))}</a>
-        <div class="post-user grow">
-          <a class="truncate" href="${profileHref(post.user)}"><strong>${SG.esc(who)} ${badge}</strong></a>
-        </div>
-        ${canDelete ? `<button class="icon-btn" data-delete title="حذف المنشور" aria-label="حذف المنشور">${SG.icon('more')}</button>` : ''}
-      </header>
-      ${post.src ? `<a class="post-media" href="${postHref(post.id)}"><img src="${SG.esc(post.src)}" alt="منشور ${SG.esc(post.user || '')}" loading="lazy"></a>` : ''}
-      <div class="post-actions">
-        <button class="icon-btn" data-like aria-pressed="${liked}" aria-label="إعجاب">
-          <span class="heart">${SG.icon(liked ? 'heart-fill' : 'heart')}</span>
-        </button>
-        <button class="icon-btn" data-focus-comment aria-label="تعليق">${SG.icon('comment')}</button>
-        <button class="icon-btn" data-share aria-label="مشاركة">${SG.icon('share')}</button>
-        <button class="icon-btn save-btn${saved ? ' saved' : ''}" data-save aria-pressed="${saved}" aria-label="حفظ المنشور">${SG.icon(saved ? 'bookmark-fill' : 'bookmark')}</button>
-      </div>
-      <div class="post-likes">${SG.likesLabel(likesCount(post))}</div>
-      ${post.caption ? `<p class="post-caption"><a class="who" href="${profileHref(post.user)}">${SG.esc(who)}</a>${SG.esc(post.caption)}</p>` : ''}
-      ${(post.comments || []).length ? `<a class="btn btn-link" style="padding:6px 14px 0;display:block" href="${postHref(post.id)}">عرض كل التعليقات (<span data-comment-count>${post.comments.length}</span>)</a>` : ''}
-      <div class="post-time">${SG.esc(SG.timeAgo(post.timestamp))}</div>
-      <div class="comments" data-comments>${commentsHtml(post.comments)}</div>
-      <form class="comment-form" data-comment-form>
-        <input class="input" type="text" placeholder="أضف تعليقًا..." maxlength="300" autocomplete="off">
-        <button class="btn btn-link" type="submit">نشر</button>
-      </form>
-    `;
+    article.innerHTML = '' +
+      '<header class="post-head">' +
+        '<a class="avatar" data-avatar="' + SG.esc(post.user || '') + '" data-presence="1" href="' + profileHref(post.user) + '" aria-label="حساب ' + SG.esc(who) + '">' + SG.esc(SG.initial(who)) + '</a>' +
+        '<div class="post-user grow">' +
+          '<a class="truncate" href="' + profileHref(post.user) + '"><strong>' + SG.esc(who) + ' ' + badgeFor(post.user) + '</strong></a>' +
+          '<small>' + SG.esc(SG.timeAgo(post.timestamp)) + '</small>' +
+        '</div>' +
+        '<button class="icon-btn" data-menu aria-label="خيارات المنشور" aria-expanded="false" data-icon="more"></button>' +
+      '</header>' +
+      (caption ? '<p class="post-caption">' + caption + '</p>' : '') +
+      (post.src ? '<a class="post-media" href="' + postHref(post.id) + '"><img src="' + SG.esc(post.src) + '" alt="' + SG.esc(alt) + '" loading="lazy" decoding="async" width="900" height="675"></a>' : '') +
+      '<div class="post-actions">' + actionsHtml(post) + '</div>' +
+      '<div class="thread" data-comments>' + commentsHtml(post, 3) + '</div>' +
+      '<form class="comment-form" data-comment-form>' +
+        '<label class="sr-only" for="c-' + SG.esc(post.id) + '">اكتب رد على ' + SG.esc(who) + '</label>' +
+        '<input class="input" id="c-' + SG.esc(post.id) + '" type="text" placeholder="اكتب رد…" maxlength="300" autocomplete="off" enterkeyhint="send">' +
+        '<button class="btn btn-primary btn-sm" type="submit">رد</button>' +
+      '</form>' +
+      '<div class="menu hidden" data-post-menu>' +
+        '<button class="btn btn-soft btn-sm" data-copy>' + SG.icon('link') + ' نسخ الرابط</button>' +
+        (canDelete ? '<button class="btn btn-danger btn-sm" data-delete>' + SG.icon('trash') + ' حذف</button>' : '') +
+      '</div>';
+
+    if (SG.hydrateIcons) SG.hydrateIcons(article);
     return article;
   }
 
-  function commentsHtml(comments) {
-    if (!comments || !comments.length) return '<span class="empty-comments">كن أول واحد يعلّق.</span>';
-    return comments.map((c) => {
-      const name = c.name || c.user;
-      return `
-      <div class="comment">
-        <a class="avatar avatar-sm" data-avatar="${SG.esc(c.user || '')}" href="${profileHref(c.user)}">${SG.esc(SG.initial(name))}</a>
-        <div class="txt"><a href="${profileHref(c.user)}"><strong>${SG.esc(name)}</strong></a> ${SG.esc(c.text)}</div>
-      </div>`;
-    }).join('');
+  /* ---------------- الخيط ---------------- */
+  function showSkeletons(count) {
+    const feed = document.getElementById('feed');
+    feed.innerHTML = '';
+    for (let i = 0; i < (count || 2); i += 1) {
+      const sk = document.createElement('div');
+      sk.className = 'skeleton skeleton-post';
+      feed.appendChild(sk);
+    }
   }
 
-  /* ---------------- actions (delegated) ---------------- */
+  function renderFeed(posts, append) {
+    const feed = document.getElementById('feed');
+    if (!append) feed.innerHTML = '';
+    if (!posts.length && !append) {
+      feed.innerHTML = '<div class="empty"><span class="big">' + SG.icon('spark') + '</span>' +
+        '<p>الخيط فاضي لسه. أول منشور يبقى بداية الحكاية.</p></div>';
+      feed.setAttribute('aria-busy', 'false');
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    posts.forEach((post) => frag.appendChild(renderPost(post)));
+    feed.appendChild(frag);
+    SG.paintAvatars(feed);
+    feed.setAttribute('aria-busy', 'false');
+  }
+
+  function updateMoreButton() {
+    const host = document.getElementById('feed-more');
+    if (!host) return;
+    if (state.done || !state.posts.length) { host.innerHTML = ''; return; }
+    if (host.querySelector('[data-more]')) return;
+    host.innerHTML = '<button class="btn btn-ghost" data-more>حمّل منشورات أقدم</button>';
+    const btn = host.querySelector('[data-more]');
+    btn.addEventListener('click', () => loadPage(false));
+  }
+
+  async function loadPage(first) {
+    if (state.loading) return;
+    state.loading = true;
+    const feed = document.getElementById('feed');
+    if (first) {
+      showSkeletons(2);
+      feed.setAttribute('aria-busy', 'true');
+    }
+    try {
+      const query = '/api/posts?limit=' + PAGE + (state.cursor ? '&before=' + encodeURIComponent(state.cursor) : '') +
+        (me() ? '&current=' + encodeURIComponent(me()) : '');
+      const posts = await SG.api(query);
+      const list = Array.isArray(posts) ? posts : [];
+      if (first) state.posts = [];
+      state.posts = state.posts.concat(list);
+      const last = list[list.length - 1];
+      state.cursor = last ? last.timestamp + '|' + last.id : state.cursor;
+      state.done = list.length < PAGE;
+      renderFeed(list, !first);
+      if (first) {
+        try { sessionStorage.setItem('sgc_' + FEED_CACHE, JSON.stringify({ at: Date.now(), data: list })); } catch (e) { /* ignore */ }
+      }
+      updateMoreButton();
+    } catch (err) {
+      if (first) {
+        feed.innerHTML = '<div class="empty"><p>مش قادر أجيب الخيط دلوقتي.</p>' +
+          '<button class="btn btn-ghost" data-retry>حاول تاني</button></div>';
+        feed.setAttribute('aria-busy', 'false');
+        const retry = feed.querySelector('[data-retry]');
+        if (retry) retry.addEventListener('click', () => loadPage(true));
+      } else {
+        SG.toast(err.message, 'error');
+      }
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  function paintFromCache() {
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('sgc_' + FEED_CACHE) || 'null'); } catch (e) { saved = null; }
+    if (!saved || !Array.isArray(saved.data) || !saved.data.length) return false;
+    state.posts = saved.data;
+    const lastCached = saved.data[saved.data.length - 1];
+    state.cursor = lastCached ? lastCached.timestamp + '|' + lastCached.id : null;
+    renderFeed(saved.data, false);
+    return true;
+  }
+
+  /* ---------------- تفاعلات ---------------- */
   function bindFeed() {
     const feed = document.getElementById('feed');
     if (!feed) return;
@@ -100,6 +211,23 @@
       const card = event.target.closest('[data-post-id]');
       if (!card) return;
       const postId = card.dataset.postId;
+
+      const menuBtn = event.target.closest('[data-menu]');
+      if (menuBtn) {
+        const menu = card.querySelector('[data-post-menu]');
+        const open = menu.classList.toggle('hidden') === false;
+        menuBtn.setAttribute('aria-expanded', String(open));
+        return;
+      }
+
+      if (event.target.closest('[data-copy]')) {
+        const url = location.origin + '/post.html?id=' + encodeURIComponent(postId);
+        try {
+          await navigator.clipboard.writeText(url);
+          SG.toast('تم نسخ رابط المنشور');
+        } catch (err) { SG.toast('مش قادر أنسخ الرابط', 'error'); }
+        return;
+      }
 
       if (event.target.closest('[data-delete]')) {
         if (!confirm('تحذف المنشور ده؟')) return;
@@ -114,6 +242,14 @@
       if (event.target.closest('[data-like]')) {
         if (!requireLogin()) return;
         const btn = card.querySelector('[data-like]');
+        const countEl = btn.querySelector('[data-like-count]');
+        const wasLiked = btn.getAttribute('aria-pressed') === 'true';
+        /* تفاعل فوري قبل ما السيرفر يرد */
+        btn.setAttribute('aria-pressed', String(!wasLiked));
+        btn.classList.toggle('liked', !wasLiked);
+        btn.querySelector('.heart').innerHTML = SG.icon(!wasLiked ? 'heart-fill' : 'heart');
+        const guess = Math.max(0, (Number(countEl.textContent.replace(/\D/g, '')) || 0) + (wasLiked ? -1 : 1));
+        countEl.textContent = guess ? SG.shortNumber(guess) : '';
         try {
           const data = await SG.api('/api/posts?action=like&postId=' + encodeURIComponent(postId), {
             method: 'POST', body: { currentUser: me() }
@@ -121,15 +257,20 @@
           btn.classList.toggle('liked', data.isLiked);
           btn.setAttribute('aria-pressed', String(data.isLiked));
           btn.querySelector('.heart').innerHTML = SG.icon(data.isLiked ? 'heart-fill' : 'heart');
-          const likesEl = card.querySelector('.post-likes');
-          if (likesEl) likesEl.textContent = SG.likesLabel(data.likesCount);
+          countEl.textContent = data.likesCount ? SG.shortNumber(data.likesCount) : '';
+          SG.say(data.isLiked ? 'تم الإعجاب' : 'تم إلغاء الإعجاب');
           if (data.isLiked) {
             SG.api('/api/social?action=notify', {
               method: 'POST',
               body: { current: me(), target: card.dataset.user, type: 'like', postId: postId }
             }).catch(() => {});
           }
-        } catch (err) { SG.toast(err.message, 'error'); }
+        } catch (err) {
+          btn.setAttribute('aria-pressed', String(wasLiked));
+          btn.classList.toggle('liked', wasLiked);
+          btn.querySelector('.heart').innerHTML = SG.icon(wasLiked ? 'heart-fill' : 'heart');
+          SG.toast(err.message, 'error');
+        }
         return;
       }
 
@@ -147,7 +288,7 @@
           save.classList.toggle('saved', on);
           save.setAttribute('aria-pressed', String(on));
           save.innerHTML = SG.icon(on ? 'bookmark-fill' : 'bookmark');
-          SG.toast(on ? 'تم حفظ المنشور' : 'تم إلغاء الحفظ');
+          SG.toast(on ? 'اتحفظ في حسابك' : 'اتشال من المحفوظات');
         } catch (err) { SG.toast(err.message, 'error'); }
         return;
       }
@@ -156,7 +297,7 @@
         const url = location.origin + '/post.html?id=' + encodeURIComponent(postId);
         try {
           if (navigator.share) await navigator.share({ title: 'SoftWeb', url: url });
-          else { await navigator.clipboard.writeText(url); SG.toast('تم نسخ رابط المنشور 🔗'); }
+          else { await navigator.clipboard.writeText(url); SG.toast('تم نسخ رابط المنشور'); }
           SG.api('/api/posts?action=share&postId=' + encodeURIComponent(postId), { method: 'POST' }).catch(() => {});
         } catch (err) { /* المستخدم قفل المشاركة */ }
       }
@@ -171,31 +312,35 @@
       const input = form.querySelector('input');
       const text = input.value.trim();
       if (!text) return;
+      const submit = form.querySelector('button');
+      submit.disabled = true;
       try {
         const data = await SG.api('/api/posts?action=comment&postId=' + encodeURIComponent(card.dataset.postId), {
           method: 'POST', body: { currentUser: me(), text: text }
         });
-        card.querySelector('[data-comments]').innerHTML = commentsHtml(data.comments);
-        const cc = card.querySelector('[data-comment-count]');
-        if (cc) cc.textContent = data.comments.length;
+        const post = { id: card.dataset.postId, comments: data.comments, commentCount: data.comments.length };
+        card.querySelector('[data-comments]').innerHTML = commentsHtml(post, 3);
+        const counter = card.querySelector('[data-focus-comment] .n');
+        if (counter) counter.textContent = data.comments.length;
         input.value = '';
-        SG.toast('تم إضافة التعليق');
+        SG.toast('تم إضافة الرد');
         SG.api('/api/social?action=notify', {
           method: 'POST',
           body: { current: me(), target: card.dataset.user, type: 'comment', postId: card.dataset.postId, preview: text }
         }).catch(() => {});
       } catch (err) { SG.toast(err.message, 'error'); }
+      finally { submit.disabled = false; }
     });
   }
 
   function requireLogin() {
     if (me()) return true;
-    SG.toast('سجل دخولك الأول عشان تتفاعل', 'error');
-    setTimeout(() => { location.href = 'login.html?next=index.html'; }, 700);
+    SG.toast('سجّل دخولك الأول عشان تتفاعل', 'error');
+    setTimeout(() => { location.href = 'login.html?next=index.html'; }, 800);
     return false;
   }
 
-  /* ---------------- composer ---------------- */
+  /* ---------------- صندوق الكتابة ---------------- */
   function setPendingImage(dataUrl) {
     pendingImage = dataUrl;
     const preview = document.getElementById('composer-preview');
@@ -209,8 +354,11 @@
   function updatePublishState() {
     const caption = document.getElementById('post-caption');
     const btn = document.getElementById('publish-btn');
+    const hint = document.getElementById('composer-hint');
     if (!btn || !caption) return;
-    btn.disabled = !(pendingImage || caption.value.trim());
+    const len = caption.value.trim().length;
+    btn.disabled = !(pendingImage || len);
+    if (hint) hint.textContent = len ? len + ' / ٥٠٠' : '٥٠٠ حرف';
   }
 
   function bindComposer() {
@@ -235,7 +383,15 @@
       });
     }
 
-    if (caption) caption.addEventListener('input', updatePublishState);
+    if (caption) {
+      caption.addEventListener('input', updatePublishState);
+      caption.addEventListener('keydown', (event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+          event.preventDefault();
+          if (publishBtn && !publishBtn.disabled) publishBtn.click();
+        }
+      });
+    }
     if (cancelBtn) cancelBtn.addEventListener('click', () => setPendingImage(null));
 
     if (publishBtn) {
@@ -244,45 +400,49 @@
         const text = caption ? caption.value.trim() : '';
         if (!pendingImage && !text) return;
         publishBtn.disabled = true;
-        publishBtn.textContent = 'بينشر...';
+        publishBtn.textContent = 'بينشر…';
+        const post = {
+          id: 'post_' + Date.now(),
+          user: me(),
+          displayName: '',
+          src: pendingImage || '',
+          caption: text,
+          likes: [],
+          likesCount: 0,
+          comments: [],
+          commentCount: 0,
+          sharesCount: 0,
+          timestamp: SG.now()
+        };
         try {
-          const post = {
-            id: 'post_' + Date.now(),
-            user: me(),
-            src: pendingImage || '',
-            caption: text,
-            likes: [],
-            comments: [],
-            sharesCount: 0,
-            timestamp: SG.now()
-          };
           await SG.api('/api/posts', { method: 'POST', body: post });
           const feed = document.getElementById('feed');
           if (feed) {
             const emptyCard = feed.querySelector('.empty');
             if (emptyCard) feed.innerHTML = '';
             feed.insertBefore(renderPost(post), feed.firstChild);
+            SG.paintAvatars(feed);
           }
           if (caption) caption.value = '';
           setPendingImage(null);
-          SG.toast('تم نشر المنشور ✨');
+          SG.toast('المنشور اتنشر');
         } catch (err) {
           SG.toast(err.message, 'error');
         } finally {
-          publishBtn.textContent = 'نشر';
+          publishBtn.textContent = 'انشر';
           updatePublishState();
         }
       });
     }
   }
 
-  /* ---------------- camera ---------------- */
+  /* ---------------- الكاميرا ---------------- */
   async function openCamera() {
     if (!requireLogin()) return;
     const modal = document.getElementById('camera-modal');
     const video = document.getElementById('webcam');
     if (!modal || !video) return;
-    modal.classList.add('open');
+    SG.openModal(modal, document.getElementById('open-camera'));
     try {
       cameraStream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 960 } },
@@ -296,8 +456,7 @@
   }
 
   function closeCamera() {
-    const modal = document.getElementById('camera-modal');
-    if (modal) modal.classList.remove('open');
+    SG.closeModal(document.getElementById('camera-modal'));
     if (cameraStream) {
       cameraStream.getTracks().forEach((track) => track.stop());
       cameraStream = null;
@@ -313,21 +472,21 @@
     canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
     setPendingImage(canvas.toDataURL('image/jpeg', 0.82));
     closeCamera();
-    SG.toast('الصورة جاهزة، اكتب تعليق واضغط نشر');
+    SG.toast('الصورة جاهزة، اكتب حاجة وانشر');
   }
 
-  /* ---------------- stories ---------------- */
+  /* ---------------- اللقطات ---------------- */
   function renderStories() {
     const host = document.getElementById('active-stories');
     if (!host || typeof storiesSystem === 'undefined') return;
     const active = storiesSystem.getActiveStories();
-    host.innerHTML = Object.keys(active).map((user) => {
+    const users = Object.keys(active);
+    if (!users.length) { host.innerHTML = ''; return; }
+    host.innerHTML = users.map((user) => {
       const story = active[user][0];
-      return `
-        <button class="story" data-story="${SG.esc(story.src)}" data-story-user="${SG.esc(user)}">
-          <span class="story-ring"><img src="${SG.esc(story.src)}" alt="قصة ${SG.esc(user)}"></span>
-          <small>${SG.esc(user)}</small>
-        </button>`;
+      return '<button class="snap" data-story="' + SG.esc(story.src) + '" data-story-user="' + SG.esc(user) + '">' +
+        '<span class="snap-frame"><img src="' + SG.esc(story.src) + '" alt="لقطة من ' + SG.esc(SG.name(user)) + '" loading="lazy"></span>' +
+        '<span class="snap-name">' + SG.esc(SG.name(user)) + '</span></button>';
     }).join('');
   }
 
@@ -347,24 +506,22 @@
           const src = await SG.compressImage(file, 900, 0.78);
           await storiesSystem.addStory(src);
           renderStories();
-          SG.toast('تمت إضافة القصة');
+          SG.toast('اللقطة اتضافت');
         } catch (err) { SG.toast(err.message, 'error'); }
         fileInput.value = '';
       });
     }
 
-    const host = document.getElementById('active-stories');
-    if (host) {
-      host.addEventListener('click', (event) => {
-        const btn = event.target.closest('[data-story]');
-        if (!btn) return;
-        const viewer = document.getElementById('story-viewer');
-        const img = document.getElementById('story-viewer-img');
-        if (!viewer || !img) return;
-        img.src = btn.dataset.story;
-        viewer.classList.add('open');
-      });
-    }
+    document.body.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-story]');
+      if (!btn) return;
+      const viewer = document.getElementById('story-viewer');
+      const img = document.getElementById('story-viewer-img');
+      if (!viewer || !img) return;
+      img.src = btn.dataset.story;
+      img.alt = 'لقطة من ' + btn.dataset.storyUser;
+      viewer.classList.add('open');
+    });
     const viewer = document.getElementById('story-viewer');
     if (viewer) viewer.addEventListener('click', () => viewer.classList.remove('open'));
   }
@@ -380,7 +537,10 @@
       tabCompose.addEventListener('click', (event) => {
         event.preventDefault();
         const caption = document.getElementById('post-caption');
-        if (caption) { caption.focus(); caption.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        if (caption) {
+          caption.focus();
+          caption.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
       });
     }
 
@@ -388,6 +548,9 @@
     bindComposer();
     bindStories();
     updatePublishState();
+
+    paintFromCache();
+    loadPage(true);
 
     try {
       await SG.loadBadges();
@@ -397,11 +560,18 @@
     } catch (err) { /* التطبيق يشتغل حتى لو السوشيال وقع */ }
 
     renderStories();
-    loadFeed();
 
     const closeBtn = document.getElementById('close-camera');
     if (closeBtn) closeBtn.addEventListener('click', closeCamera);
     const shotBtn = document.getElementById('take-snapshot');
     if (shotBtn) shotBtn.addEventListener('click', takeSnapshot);
+
+    /* تحميل تلقائي لما نقرب من آخر الخيط */
+    const more = document.getElementById('feed-more');
+    if (more && 'IntersectionObserver' in window) {
+      new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadPage(false);
+      }, { rootMargin: '600px' }).observe(more);
+    }
   });
 })();

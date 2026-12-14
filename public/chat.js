@@ -17,7 +17,7 @@
     const mine = msg.from === me();
     const bubble = document.createElement('div');
     bubble.className = 'bubble ' + (mine ? 'me' : 'other');
-    bubble.innerHTML = (mine ? '' : `<span class="who">${SG.esc(msg.from)}</span>`) + SG.esc(msg.text);
+    bubble.innerHTML = (mine ? '' : `<span class="who">${SG.esc(SG.name ? SG.name(msg.from) : msg.from)}</span>`) + SG.esc(msg.text);
     host.appendChild(bubble);
   }
 

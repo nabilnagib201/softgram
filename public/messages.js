@@ -18,21 +18,33 @@
       host.innerHTML = `
         <div class="empty">
           <p>مفيش محادثات لسه</p>
-          <div class="chips center top-gap" style="justify-content:center">
-            ${['admin', 'nabil'].filter((u) => u !== me()).map((u) => `<button class="chip" data-start="${SG.esc(u)}">${SG.esc(u)}</button>`).join('')}
-          </div>
+          <div class="chips center top-gap" style="justify-content:center" id="dm-suggestions"></div>
         </div>`;
+      suggestPeople();
       return;
     }
 
     host.innerHTML = rows.map((row) => `
       <button class="dm-item ${openWith === row.user ? 'active' : ''}" data-open="${SG.esc(row.user)}">
-        <div class="avatar">${SG.esc(SG.initial(row.user))}</div>
+        <div class="avatar" data-avatar="${SG.esc(row.user)}">${SG.esc(SG.initial(SG.name(row.user)))}</div>
         <div class="grow" style="min-width:0;text-align:start">
-          <strong class="truncate" style="display:block">${SG.esc(row.user)}</strong>
+          <strong class="truncate" style="display:block">${SG.esc(SG.name(row.user))}</strong>
           <span class="preview truncate" style="display:block">${SG.esc(row.last || '')}</span>
         </div>
       </button>`).join('');
+  }
+
+  async function suggestPeople() {
+    const host = document.getElementById('dm-suggestions');
+    if (!host) return;
+    try {
+      const data = await SG.api('/api/social?action=users&current=' + encodeURIComponent(me()));
+      const people = (data.users || []).slice(0, 6);
+      host.innerHTML = people.map((p) =>
+        `<button class="chip" data-start="${SG.esc(p.user)}">${SG.esc(p.displayName || p.user)}</button>`).join('');
+    } catch (err) {
+      host.innerHTML = '';
+    }
   }
 
   function renderThread(rows) {
@@ -43,7 +55,7 @@
     }
     host.innerHTML = rows.map((msg) => {
       const mine = msg.from === me();
-      return `<div class="bubble ${mine ? 'me' : 'other'}">${mine ? '' : `<span class="who">${SG.esc(msg.from)}</span>`}${SG.esc(msg.text)}</div>`;
+      return `<div class="bubble ${mine ? 'me' : 'other'}">${mine ? '' : `<span class="who">${SG.esc(SG.name(msg.from))}</span>`}${SG.esc(msg.text)}</div>`;
     }).join('');
     host.scrollTop = host.scrollHeight;
   }
@@ -52,7 +64,7 @@
     openWith = other;
     const thread = box();
     thread.classList.add('thread-open');
-    document.getElementById('thread-title').textContent = other;
+    document.getElementById('thread-title').textContent = SG.name(other);
     document.getElementById('thread-avatar').textContent = SG.initial(other);
     renderConversations();
     renderThread(directMessages.getConversation(other));

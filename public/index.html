@@ -3,98 +3,116 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>SoftWeb</title>
-  <meta name="description" content="SoftWeb — شارك لحظاتك مع أصدقائك">
-  <meta name="theme-color" content="#ffffff">
+  <title>SoftWeb — الخيط</title>
+  <meta name="description" content="SoftWeb — شبكة خيوط: اكتب، صوّر، ووصل مع ناس زيك">
+  <meta name="theme-color" content="#f4eee1">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
   <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://picsum.photos">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="style.css">
-  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'light';</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');document.documentElement.style.setProperty('--scale', localStorage.getItem('sg_scale') || 1);</script>
 </head>
 <body>
 
+  <a class="skip-link" href="#main">تخطي للمحتوى</a>
+
   <header class="app-header">
     <div class="bar">
-      <a class="brand" href="index.html" aria-label="SoftWeb"><span class="wordmark">SoftWeb</span></a>
+      <a class="brand" href="index.html" aria-label="SoftWeb — الصفحة الرئيسية">
+        <span class="mark" id="brand-mark"></span>
+        <span class="wordmark">Soft<span>Web</span></span>
+      </a>
       <div class="header-actions">
-        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
+        <button class="icon-btn" data-text-toggle aria-label="حجم الخط" data-icon="type"></button>
+        <button class="icon-btn" data-theme-toggle aria-label="الوضع الليلي" data-icon="moon"></button>
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="bell"><span class="dot hidden" data-badge></span></a>
         <a class="icon-btn" href="messages.html" aria-label="الرسائل" data-icon="send"></a>
-        <button class="icon-btn" data-theme-toggle data-icon="moon" aria-label="الوضع الليلي"></button>
-        <button class="icon-btn hidden" data-install data-icon="download" aria-label="تثبيت التطبيق"></button>
       </div>
     </div>
   </header>
 
-  <main class="wrap">
+  <main class="wrap" id="main">
 
-    <section class="stories" aria-label="القصص">
-      <button class="story story-add" id="add-story" aria-label="أضف قصتك">
-        <span class="story-ring"><span class="inner" data-me-avatar>?</span><span class="plus" data-icon="plus" data-icon-size="12"></span></span>
-        <small>قصتك</small>
-      </button>
-      <input type="file" id="story-upload" accept="image/*" class="hidden">
-      <div class="row" id="active-stories" style="gap:14px"></div>
+    <h1 class="sr-only">الخيط — آخر المنشورات</h1>
+
+    <section class="snaps" aria-label="لقطات اليوم">
+      <div class="snaps-row" id="snaps-row">
+        <button class="snap snap-add" id="add-story" aria-label="أضف لقطة">
+          <span class="snap-frame"><span class="plus" data-icon="plus"></span></span>
+          <span class="snap-name">لقطتك</span>
+        </button>
+        <input type="file" id="story-upload" accept="image/*" class="hidden">
+        <div id="active-stories" style="display:contents"></div>
+      </div>
     </section>
 
     <section class="composer" aria-label="منشور جديد">
       <div class="composer-top">
-        <div class="avatar" data-me-avatar>?</div>
-        <textarea id="post-caption" class="composer-input" rows="1" maxlength="500" placeholder="شارك لحظة، فكرة، أو كود..."></textarea>
-        <button class="btn btn-link" id="publish-btn" type="button" disabled>نشر</button>
+        <div class="avatar" data-me-avatar aria-hidden="true">؟</div>
+        <label class="sr-only" for="post-caption">اكتب منشورك</label>
+        <textarea id="post-caption" class="composer-input" rows="1" maxlength="500"
+          placeholder="إيه اللي في دماغك؟ اكتب فكرة، سؤال، أو حكاية…"></textarea>
       </div>
 
       <div id="composer-preview" class="composer-preview hidden">
-        <img id="preview-img" alt="معاينة الصورة">
+        <img id="preview-img" alt="معاينة الصورة اللي هتنشرها">
         <button class="icon-btn" id="cancel-preview" type="button" aria-label="إزالة الصورة" data-icon="close" data-icon-size="18"></button>
       </div>
 
-      <div class="composer-actions">
+      <div class="composer-foot">
         <button class="icon-btn" id="pick-image" type="button" aria-label="إضافة صورة" data-icon="image"></button>
-        <button class="icon-btn" id="open-camera" type="button" aria-label="كاميرا" data-icon="camera"></button>
-        <span class="muted grow hint">صور من المعرض أو الكاميرا</span>
+        <button class="icon-btn" id="open-camera" type="button" aria-label="التصوير بالكاميرا" data-icon="camera"></button>
+        <span class="hint grow" id="composer-hint">٥٠٠ حرف</span>
+        <button class="btn btn-primary btn-sm" id="publish-btn" type="button" disabled>انشر</button>
       </div>
       <input type="file" id="image-file" accept="image/*" class="hidden">
-      <p class="hint hidden center" id="composer-guest" style="padding:4px 0 8px">
-        بتتصفح كزائر — <a href="login.html">سجل دخولك</a> عشان تنشر وتتفاعل.
+      <p class="hint hidden center" id="composer-guest" style="padding:10px 0 2px">
+        بتتصفح كزائر — <a href="login.html">سجّل دخولك</a> عشان تنشر وتتفاعل.
       </p>
     </section>
 
-    <div id="feed" class="feed" aria-live="polite"></div>
+    <h2 class="section-title"><span data-icon="spark" data-icon-size="16"></span> الخيط</h2>
+    <div id="feed" class="feed" aria-live="polite" aria-busy="true"></div>
+    <div id="feed-more" class="center" style="padding:16px 0 4px"></div>
   </main>
 
   <nav class="tabbar" aria-label="التنقل الرئيسي">
-    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill"><span class="sr-only">الرئيسية</span></a>
-    <a href="explore.html" data-nav data-icon="search"><span class="sr-only">اكتشاف</span></a>
-    <a href="#" class="tab-add" id="tab-compose" data-icon="plus-square"><span class="sr-only">نشر</span></a>
-    <a href="chat.html" data-nav data-icon="reels"><span class="sr-only">الغرفة العامة</span></a>
-    <a href="profile.html" data-nav class="tab-profile"><span class="tab-avatar" data-me-avatar>?</span><span class="sr-only">حسابي</span></a>
+    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill">الخيط</a>
+    <a href="explore.html" data-nav data-icon="search">الشبكة</a>
+    <a href="#" class="tab-add" id="tab-compose" aria-label="منشور جديد" data-icon="plus"></a>
+    <a href="chat.html" data-nav data-icon="reels">الغرفة</a>
+    <a href="profile.html" data-nav aria-label="حسابي"><span class="tab-avatar" data-me-avatar aria-hidden="true">؟</span><span aria-hidden="true">حسابي</span></a>
   </nav>
 
-  <div class="modal" id="camera-modal" role="dialog" aria-modal="true" aria-label="التصوير المباشر">
+  <div class="modal" id="camera-modal" role="dialog" aria-modal="true" aria-labelledby="camera-title">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>تصوير مباشر</h3>
+        <h2 id="camera-title">تصوير مباشر</h2>
         <button class="icon-btn" id="close-camera" aria-label="إغلاق" data-icon="close"></button>
       </div>
       <div class="modal-body">
-        <video id="webcam" autoplay playsinline muted></video>
+        <video id="webcam" autoplay playsinline muted aria-label="صورة الكاميرا المباشرة"></video>
         <canvas id="capture-canvas" class="hidden"></canvas>
-        <button class="btn btn-gold capture-btn" id="take-snapshot" type="button">التقاط الصورة</button>
+        <button class="btn btn-primary capture-btn" id="take-snapshot" type="button">التقاط الصورة</button>
       </div>
     </div>
   </div>
 
-  <div class="story-viewer" id="story-viewer" role="dialog" aria-modal="true" aria-label="عرض القصة">
-    <img id="story-viewer-img" alt="قصة">
-    <button class="close icon-btn" aria-label="إغلاق" data-icon="close"></button>
+  <div class="story-viewer" id="story-viewer" role="dialog" aria-modal="true" aria-label="عرض اللقطة">
+    <img id="story-viewer-img" alt="لقطة من حساب">
+    <button class="close icon-btn" aria-label="إغلاق اللقطة" data-icon="close"></button>
   </div>
 
   <script src="icons.js"></script>
   <script src="ui.js"></script>
   <script src="features.js"></script>
   <script src="app.js"></script>
+  <script>document.getElementById('brand-mark').innerHTML = SG.markSvg(21);</script>
 </body>
 </html>

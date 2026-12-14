@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS meta (
   key text PRIMARY KEY,
   value text NOT NULL DEFAULT ''
 );
-INSERT INTO meta (key, value) VALUES ('last_activity', '2000-01-01T00:00:00Z')
+INSERT INTO meta (key, value) VALUES ('next_burst_at', '2000-01-01T00:00:00Z')
   ON CONFLICT (key) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS profiles (
@@ -178,6 +178,15 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS messages_created_idx ON messages (created_at);
+
+/* فهارس بتخلي القراءة سريعة مع ١٦ ألف حساب */
+CREATE INDEX IF NOT EXISTS posts_user_created_idx ON posts (username, created_at DESC);
+CREATE INDEX IF NOT EXISTS post_likes_post_idx ON post_likes (post_id);
+CREATE INDEX IF NOT EXISTS post_comments_post_idx2 ON post_comments (post_id, created_at);
+CREATE INDEX IF NOT EXISTS follows_follower_idx ON follows (follower, created_at);
+CREATE INDEX IF NOT EXISTS messages_to_created_idx ON messages (to_user, created_at DESC);
+CREATE INDEX IF NOT EXISTS stories_created_idx ON stories (created_at DESC);
+CREATE INDEX IF NOT EXISTS notifications_user_created_idx ON notifications (username, created_at DESC);
 `;
 
 /* مفيش حسابات أو منشورات افتراضية: الحسابات بتتزرع مرة واحدة بسكربت

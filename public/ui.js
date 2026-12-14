@@ -4,7 +4,7 @@
 (function () {
   const SG = (window.SG = window.SG || {});
 
-  /* ---------- helpers ---------- */
+  /* ---------- أدوات ---------- */
   SG.qs = (sel, root) => (root || document).querySelector(sel);
   SG.qsa = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
@@ -13,29 +13,68 @@
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
 
-  SG.initial = (name) => {
-    const clean = String(name || '').trim();
-    return clean ? clean.charAt(0).toUpperCase() : '؟';
+  /* اسم مقروء: الاسم الظاهر لو موجود، وإلا بنحوّل الشرطة السفلية مسافة */
+  SG.name = (user) => {
+    const raw = String(user == null ? '' : user);
+    if (!raw) return 'ضيف';
+    try {
+      if (typeof social !== 'undefined' && social && social.data && social.data.profiles) {
+        const found = social.data.profiles[raw.toLowerCase()];
+        if (found) return found;
+      }
+    } catch (e) { /* قبل ما features.js يتحمل */ }
+    return raw.replace(/_/g, ' ');
   };
 
-  /* ---------- صور رمزية: تدرّج لونه ثابت من الاسم (مفيش صور محفوظة) ---------- */
+  SG.initial = (name) => {
+    const clean = String(name || '').trim();
+    return clean ? clean.charAt(0) : '؟';
+  };
+
+  /* ---------- الصور الرمزية: لون ثابت من الاسم، بدون صور محفوظة ---------- */
   SG.avatarGradient = (name) => {
     const text = String(name == null ? '' : name).trim() || '؟';
     let hash = 0;
     for (let i = 0; i < text.length; i += 1) {
       hash = (hash * 31 + text.charCodeAt(i)) % 360;
     }
-    const second = (hash + 46) % 360;
-    return 'linear-gradient(135deg, hsl(' + hash + ' 64% 54%), hsl(' + second + ' 70% 36%))';
+    const second = (hash + 38) % 360;
+    return 'linear-gradient(150deg, hsl(' + hash + ' 48% 46%), hsl(' + second + ' 56% 32%))';
+  };
+
+  /* ---------- حضور: جدول ثابت لكل حساب، من غير أي كتابة في الداتابيز ---------- */
+  SG.presence = (user) => {
+    const text = String(user || '');
+    if (!text) return false;
+    let seed = 0;
+    for (let i = 0; i < text.length; i += 1) seed = (seed * 37 + text.charCodeAt(i)) % 100003;
+    const day = Math.floor(Date.now() / 86400000);
+    const slot = (seed + day * 7) % 24;                 // ساعة البداية
+    const length = 1 + (seed % 4);                      // من ساعة لـ ٤ ساعات
+    const hour = new Date().getHours();
+    const second = (seed % 5) + 18;                     // نافذة مسائية
+    return (hour >= slot && hour < slot + length) || (hour >= second && hour < second + 2);
+  };
+
+  SG.avatarHue = (name) => {
+    const text = String(name == null ? '' : name).trim() || '؟';
+    let hash = 0;
+    for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) % 360;
+    return 'hsl(' + hash + ' 44% 52%)';
   };
 
   SG.paintAvatars = (root) => {
     SG.qsa('.avatar', root || document).forEach((el) => {
       const name = el.dataset.avatar || el.textContent || '؟';
-      if (el.dataset.gradName === name) return;
-      el.style.background = SG.avatarGradient(name);
-      el.style.color = '#fff';
-      el.dataset.gradName = name;
+      if (el.dataset.gradName !== name) {
+        el.style.background = SG.avatarGradient(name);
+        el.style.color = '#fff';
+        el.dataset.gradName = name;
+      }
+      if (el.dataset.presence === '1' && !el.querySelector('.presence') && SG.presence(name)) {
+        el.insertAdjacentHTML('beforeend', '<span class="presence" aria-hidden="true"></span>');
+        el.dataset.hasPresence = '1';
+      }
     });
   };
 
@@ -44,7 +83,7 @@
     return file === '' ? 'index.html' : file;
   };
 
-  /* ---------- session ---------- */
+  /* ---------- الجلسة ---------- */
   SG.user = {
     get: () => localStorage.getItem('currentUser') || '',
     set: (name) => {
@@ -72,19 +111,17 @@
     return false;
   };
 
-  /* ---------- api ---------- */
+  /* ---------- الشبكة ---------- */
   SG.api = async (path, options) => {
     const opts = Object.assign({}, options || {});
     opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
-    // كل طلب بياخد توكن الجلسة، والسيرفر هو اللي بيحدد مين صاحب الطلب
     const token = SG.token.get();
     if (token) opts.headers.Authorization = 'Bearer ' + token;
     if (opts.body && typeof opts.body !== 'string') opts.body = JSON.stringify(opts.body);
     const res = await fetch(path, opts);
     let data = null;
-    try { data = await res.json(); } catch (e) { /* body may be empty */ }
+    try { data = await res.json(); } catch (e) { /* ممكن يكون فاضي */ }
     if (res.status === 401) {
-      // التوكن انتهى أو مش صالح: نمسح الجلسة ونرجع لتسجيل الدخول
       SG.token.set('');
       SG.user.set('');
       if (!/login\.html/i.test(location.pathname)) {
@@ -101,7 +138,37 @@
     return data;
   };
 
-  /* ---------- toast ---------- */
+  /* كاش بسيط في المتصفح: نعرض اللي عندنا فورًا ونجدد في الخلفية */
+  SG.cached = (key, loader, maxAge) => {
+    const limit = maxAge || 120000;
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('sgc_' + key) || 'null'); } catch (e) { saved = null; }
+    const fresh = saved && Date.now() - saved.at < limit;
+    const network = loader().then((data) => {
+      try { sessionStorage.setItem('sgc_' + key, JSON.stringify({ at: Date.now(), data: data })); } catch (e) { /* ممتلئ */ }
+      return data;
+    });
+    if (fresh) return { instant: saved.data, fresh: network };
+    return { instant: null, fresh: network };
+  };
+
+  /* ---------- إعلان لقارئ الشاشة ---------- */
+  SG.say = (message) => {
+    let host = SG.qs('#sg-live');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'sg-live';
+      host.className = 'sr-only';
+      host.setAttribute('role', 'status');
+      host.setAttribute('aria-live', 'polite');
+      host.setAttribute('aria-atomic', 'true');
+      document.body.appendChild(host);
+    }
+    host.textContent = '';
+    setTimeout(() => { host.textContent = message; }, 60);
+  };
+
+  /* ---------- تنبيه ---------- */
   let toastTimer = null;
   SG.toast = (message, type) => {
     let host = SG.qs('.toast');
@@ -114,11 +181,12 @@
     host.classList.toggle('error', type === 'error');
     host.querySelector('.msg').textContent = message;
     host.classList.add('show');
+    SG.say(message);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => host.classList.remove('show'), 2600);
+    toastTimer = setTimeout(() => host.classList.remove('show'), 2800);
   };
 
-  /* ---------- time ---------- */
+  /* ---------- الوقت ---------- */
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
   SG.parseTime = (value) => {
@@ -126,7 +194,6 @@
     if (typeof value === 'number') return value;
     const text = String(value).trim();
     if (text === 'الآن' || text === 'now') return Date.now();
-    // تواريخ ISO بتوقيت UTC أو بتوقيت صريح: نحترمها بدل ما نحسبها محلي
     if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(text)) {
       const absolute = Date.parse(text);
       if (!isNaN(absolute)) return absolute;
@@ -144,7 +211,7 @@
     if (!ts) return '';
     const diff = Math.max(0, Date.now() - ts);
     const min = Math.floor(diff / 60000);
-    if (min < 1) return 'الآن';
+    if (min < 1) return 'دلوقتي';
     if (min < 60) return 'قبل ' + min + ' دقيقة';
     const hours = Math.floor(min / 60);
     if (hours < 24) return 'قبل ' + hours + ' ساعة';
@@ -166,34 +233,76 @@
     return many.replace('%n', num);
   };
   SG.likesLabel = (n) => SG.countLabel(n, 'إعجاب واحد', 'إعجابان', '%n إعجابات', '%n إعجاب');
+  SG.commentsLabel = (n) => SG.countLabel(n, 'رد واحد', 'ردّان', '%n ردود', '%n رد');
 
-  /* ---------- theme ---------- */
+  SG.shortNumber = (n) => {
+    const num = Number(n) || 0;
+    if (num < 1000) return String(num);
+    if (num < 1000000) return (num / 1000).toFixed(num < 10000 ? 1 : 0).replace(/\.0$/, '') + ' ألف';
+    return (num / 1000000).toFixed(1).replace(/\.0$/, '') + ' مليون';
+  };
+
+  /* ---------- الثيم ---------- */
   SG.theme = {
-    get: () => localStorage.getItem('sg_theme') || 'light',
+    get: () => {
+      const saved = localStorage.getItem('sg_theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    },
     apply: (mode) => {
       document.documentElement.dataset.theme = mode;
       SG.qsa('[data-theme-toggle]').forEach((btn) => {
-        btn.dataset.icon = mode === 'light' ? 'moon' : 'sun';
         const old = btn.querySelector('svg');
         if (old) old.remove();
+        btn.dataset.icon = mode === 'light' ? 'moon' : 'sun';
         btn.dataset.iconDone = '0';
         if (SG.hydrateIcons) SG.hydrateIcons(btn);
         btn.setAttribute('aria-label', mode === 'light' ? 'الوضع الليلي' : 'الوضع النهاري');
       });
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', mode === 'dark' ? '#12140f' : '#f4eee1');
     },
     toggle: () => {
       const next = SG.theme.get() === 'light' ? 'dark' : 'light';
       localStorage.setItem('sg_theme', next);
       SG.theme.apply(next);
+      SG.say(next === 'dark' ? 'الوضع الليلي اتشغّل' : 'الوضع النهاري اتشغّل');
     },
     init: () => {
       SG.theme.apply(SG.theme.get());
-      const btn = SG.qs('[data-theme-toggle]');
-      if (btn) btn.addEventListener('click', SG.theme.toggle);
+      SG.qsa('[data-theme-toggle]').forEach((btn) => {
+        btn.addEventListener('click', SG.theme.toggle);
+      });
     }
   };
 
-  /* ---------- nav state ---------- */
+  /* ---------- حجم الخط: ٣ درجات ---------- */
+  SG.text = {
+    steps: [1, 1.12, 1.25],
+    get: () => {
+      const saved = Number(localStorage.getItem('sg_scale'));
+      return SG.text.steps.indexOf(saved) === -1 ? 1 : saved;
+    },
+    apply: (value) => {
+      document.documentElement.style.setProperty('--scale', value);
+      const label = value === 1 ? 'عادي' : value === SG.text.steps[1] ? 'كبير' : 'أكبر';
+      SG.qsa('[data-text-toggle]').forEach((btn) => btn.setAttribute('aria-label', 'حجم الخط: ' + label + ' (اضغط للتغيير)'));
+    },
+    cycle: () => {
+      const current = SG.text.get();
+      const next = SG.text.steps[(SG.text.steps.indexOf(current) + 1) % SG.text.steps.length];
+      localStorage.setItem('sg_scale', String(next));
+      SG.text.apply(next);
+      SG.say(next === 1 ? 'حجم الخط عادي' : next === SG.text.steps[1] ? 'حجم الخط كبير' : 'حجم الخط أكبر');
+      SG.toast(next === 1 ? 'حجم الخط: عادي' : next === SG.text.steps[1] ? 'حجم الخط: كبير' : 'حجم الخط: أكبر');
+    },
+    init: () => {
+      SG.text.apply(SG.text.get());
+      SG.qsa('[data-text-toggle]').forEach((btn) => btn.addEventListener('click', SG.text.cycle));
+    }
+  };
+
+  /* ---------- التنقل ---------- */
   SG.markNav = () => {
     const page = SG.currentPage();
     SG.qsa('[data-nav]').forEach((link) => {
@@ -205,27 +314,34 @@
       if (active) link.setAttribute('aria-current', 'page');
       if (link.dataset.iconFill) {
         if (!link.dataset.iconBase) link.dataset.iconBase = link.dataset.icon || '';
-        link.dataset.icon = active ? link.dataset.iconFill : link.dataset.iconBase;
-        const old = link.querySelector('svg');
-        if (old) old.remove();
-        link.dataset.iconDone = '0';
-        if (SG.hydrateIcons) SG.hydrateIcons(link);
+        const wanted = active ? link.dataset.iconFill : link.dataset.iconBase;
+        if (link.dataset.icon !== wanted) {
+          link.dataset.icon = wanted;
+          const old = link.querySelector('svg');
+          if (old) old.remove();
+          link.dataset.iconDone = '0';
+          if (SG.hydrateIcons) SG.hydrateIcons(link);
+        }
       }
     });
   };
 
-  /* ---------- unread badge ---------- */
+  /* ---------- شارة الإشعارات ---------- */
   SG.refreshBadges = () => {
     let unread = 0;
     try {
       if (typeof notificationSystem !== 'undefined' && SG.user.get()) {
-        unread = notificationSystem.getUnreadCount(SG.user.get());
+        unread = notificationSystem.getUnreadCount();
       }
     } catch (e) { unread = 0; }
-    SG.qsa('[data-badge]').forEach((el) => el.classList.toggle('hidden', unread === 0));
+    SG.qsa('[data-badge]').forEach((el) => {
+      el.classList.toggle('hidden', unread === 0);
+      const link = el.closest('a,button');
+      if (link) link.setAttribute('aria-label', unread ? 'الإشعارات، ' + unread + ' جديد' : 'الإشعارات');
+    });
   };
 
-  /* ---------- images ---------- */
+  /* ---------- الصور ---------- */
   SG.compressImage = (file, maxSide, quality) => {
     const max = maxSide || 1280;
     const q = quality || 0.82;
@@ -252,6 +368,34 @@
     });
   };
 
+  /* ---------- نوافذ: إغلاق بـ Esc وحصر التركيز ---------- */
+  SG.openModal = (modal, opener) => {
+    if (!modal) return;
+    modal.dataset.openerId = opener && opener.id ? opener.id : '';
+    modal.classList.add('open');
+    const focusable = modal.querySelector('input, textarea, button, [href], select');
+    if (focusable) setTimeout(() => focusable.focus(), 40);
+    document.body.style.overflow = 'hidden';
+  };
+  SG.closeModal = (modal) => {
+    if (!modal) return;
+    modal.classList.remove('open');
+    document.body.style.overflow = '';
+    const openerId = modal.dataset.openerId;
+    if (openerId) {
+      const opener = document.getElementById(openerId);
+      if (opener) opener.focus();
+    }
+  };
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const open = SG.qs('.modal.open, .story-viewer.open');
+    if (open) {
+      open.classList.remove('open');
+      document.body.style.overflow = '';
+    }
+  });
+
   /* ---------- pwa ---------- */
   SG.registerSW = () => {
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
@@ -274,7 +418,7 @@
     SG.qsa('[data-install]').forEach((btn) => btn.classList.add('hidden'));
   };
 
-  /* ---------- شارات التوثيق (من السيرفر) ---------- */
+  /* ---------- شارات التوثيق ---------- */
   SG.badges = { verified: [], admins: [] };
   try {
     const savedBadges = JSON.parse(localStorage.getItem('sg_badges') || 'null');
@@ -291,7 +435,7 @@
         admins: (data.admins || []).map((name) => String(name).toLowerCase())
       };
       try { localStorage.setItem('sg_badges', JSON.stringify(SG.badges)); } catch (e) { /* ignore */ }
-    } catch (e) { /* يشتغل بالكاش لو الشبكة وقعت */ }
+    } catch (e) { /* يشتغل بالكاش */ }
     return SG.badges;
   };
 
@@ -299,21 +443,35 @@
   document.addEventListener('DOMContentLoaded', () => {
     if (SG.hydrateIcons) SG.hydrateIcons(document);
     SG.theme.init();
-    SG.qsa('[data-me-avatar]').forEach((el) => { el.textContent = SG.initial(SG.user.get() || '؟'); });
+    SG.text.init();
+    SG.qsa('[data-me-avatar]').forEach((el) => {
+      const name = SG.user.get() || '؟';
+      el.textContent = SG.initial(name);
+      el.dataset.avatar = name;
+    });
     SG.markNav();
     SG.refreshBadges();
-    SG.qsa('[data-theme-toggle]').forEach((b) => b.addEventListener('click', () => {}));
     SG.qsa('[data-install]').forEach((btn) => btn.addEventListener('click', SG.promptInstall));
     SG.paintAvatars();
-    let repaintQueued = false;
-    const repaint = () => {
-      if (repaintQueued) return;
-      repaintQueued = true;
-      requestAnimationFrame(() => { repaintQueued = false; SG.paintAvatars(); });
-    };
-    new MutationObserver(repaint).observe(document.body, {
-      childList: true, subtree: true, characterData: true
-    });
+
+    /* نرسم الصور الرمزية للعناصر الجديدة بس، ومن غير حلقة مستمرة */
+    let queued = false;
+    const pending = [];
+    new MutationObserver((records) => {
+      records.forEach((record) => {
+        record.addedNodes.forEach((node) => {
+          if (node.nodeType === 1) pending.push(node);
+        });
+      });
+      if (queued || !pending.length) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        const items = pending.splice(0, pending.length);
+        items.forEach((node) => SG.paintAvatars(node));
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+
     SG.registerSW();
   });
 })();

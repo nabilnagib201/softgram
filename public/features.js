@@ -184,8 +184,8 @@ class StatisticsSystem {
     let likes = 0;
     let comments = 0;
     posts.forEach((post) => {
-      likes += Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0;
-      comments += (post.comments || []).length;
+      likes += Array.isArray(post.likes) ? post.likes.length : (Number(post.likesCount) || 0);
+      comments += post.commentCount != null ? Number(post.commentCount) : (post.comments || []).length;
     });
     return { totalPosts: posts.length, totalLikes: likes, totalComments: comments };
   }
@@ -392,7 +392,8 @@ class TrendingSystem {
     return posts
       .map((post) => ({
         post: post,
-        score: (Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0) + (post.comments || []).length * 2
+        score: (Array.isArray(post.likes) ? post.likes.length : (Number(post.likesCount) || 0)) +
+          (post.commentCount != null ? Number(post.commentCount) : (post.comments || []).length) * 2
       }))
       .sort((a, b) => b.score - a.score)
       .slice(0, limit || 5)

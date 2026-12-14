@@ -176,6 +176,14 @@ async function people(names, current) {
   });
 }
 
+async function displayOf(user) {
+  const key = norm(user);
+  if (!key) return '';
+  const found = await query('SELECT display_name FROM profiles WHERE username = $1', [key]);
+  const name = found.rows[0] && found.rows[0].display_name;
+  return name || key.replace(/_/g, ' ');
+}
+
 async function notify(target, payload) {
   const to = norm(target);
   const from = norm(payload && payload.from);
@@ -372,7 +380,7 @@ module.exports = async (req, res) => {
         [current, target]
       );
       if (added.rowCount > 0) {
-        await notify(target, { from: current, type: 'follow', text: '@' + current + ' بدأ يتابعك' });
+        await notify(target, { from: current, type: 'follow', text: await displayOf(current) + ' بدأ يتابعك' });
       }
     } else {
       await query('DELETE FROM follows WHERE follower = $1 AND target = $2', [current, target]);
@@ -445,10 +453,11 @@ module.exports = async (req, res) => {
       return res.status(400).json({ error: 'بيانات ناقصة' });
     }
     const preview = text(data.preview, 80);
+    const who = await displayOf(current);
     const lines = {
-      like: '@' + current + ' أعجب بمنشورك',
-      comment: '@' + current + ' علّق' + (preview ? ': ' + preview : ' على منشورك'),
-      follow: '@' + current + ' بدأ يتابعك'
+      like: who + ' أعجب بمنشورك',
+      comment: who + ' رد' + (preview ? ': ' + preview : ' على منشورك'),
+      follow: who + ' بدأ يتابعك'
     };
     const item = await notify(target, {
       from: current, type: type, text: lines[type], postId: text(data.postId, 60)

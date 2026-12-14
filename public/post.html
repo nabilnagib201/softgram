@@ -4,34 +4,48 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>منشور · SoftWeb</title>
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#f4eee1">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://picsum.photos">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="style.css">
-  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'light';</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');document.documentElement.style.setProperty('--scale', localStorage.getItem('sg_scale') || 1);</script>
 </head>
 <body>
 
+  <a class="skip-link" href="#main">تخطي للمحتوى</a>
+
   <header class="app-header">
     <div class="bar">
-      <a class="icon-btn" href="index.html" aria-label="رجوع" data-icon="back"></a>
-      <a class="brand" href="index.html" aria-label="SoftWeb"><span class="wordmark">SoftWeb</span></a>
+      <a class="icon-btn" href="index.html" aria-label="رجوع للخيط" data-icon="back"></a>
+      <a class="brand" href="index.html" aria-label="SoftWeb — الصفحة الرئيسية">
+        <span class="mark" data-brand-mark></span>
+        <span class="wordmark">Soft<span>Web</span></span>
+      </a>
       <div class="header-actions">
-        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
+        <button class="icon-btn" data-text-toggle aria-label="حجم الخط" data-icon="type"></button>
+        <button class="icon-btn" data-theme-toggle aria-label="الوضع الليلي" data-icon="moon"></button>
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="bell"><span class="dot hidden" data-badge></span></a>
       </div>
     </div>
   </header>
 
-  <main class="wrap" id="post-host">
-    <div class="skeleton skeleton-post"></div>
+  <main class="wrap" id="main">
+    <h1 class="sr-only">منشور</h1>
+    <div id="post-host">
+      <div class="skeleton skeleton-post"></div>
+    </div>
   </main>
 
   <nav class="tabbar" aria-label="التنقل الرئيسي">
-    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill"><span class="sr-only">الرئيسية</span></a>
-    <a href="explore.html" data-nav data-icon="search"><span class="sr-only">اكتشاف</span></a>
-    <a href="index.html#post-caption" class="tab-add" data-icon="plus-square"><span class="sr-only">نشر</span></a>
-    <a href="chat.html" data-nav data-icon="reels"><span class="sr-only">الغرفة العامة</span></a>
-    <a href="profile.html" data-nav class="tab-profile"><span class="tab-avatar" data-me-avatar>?</span><span class="sr-only">حسابي</span></a>
+    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill">الخيط</a>
+    <a href="explore.html" data-nav data-icon="search">الشبكة</a>
+    <a href="index.html#post-caption" class="tab-add" aria-label="منشور جديد" data-icon="plus"></a>
+    <a href="chat.html" data-nav data-icon="reels">الغرفة</a>
+    <a href="profile.html" data-nav aria-label="حسابي"><span class="tab-avatar" data-me-avatar aria-hidden="true">؟</span><span aria-hidden="true">حسابي</span></a>
   </nav>
 
   <script src="icons.js"></script>
@@ -46,14 +60,16 @@
       let post = null;
 
       const profileHref = (user) => 'profile.html?u=' + encodeURIComponent(user || '');
+      const likesOf = (p) => Array.isArray(p.likes) ? p.likes.length : (Number(p.likesCount) || 0);
+      const isLiked = (p) => typeof p.liked === 'boolean' ? p.liked : (Array.isArray(p.likes) && !!me() && p.likes.includes(me()));
 
       function commentsHtml(comments) {
-        if (!comments || !comments.length) return '<span class="empty-comments">كن أول واحد يعلّق.</span>';
+        if (!comments || !comments.length) return '<span class="empty-comments">لسه مفيش ردود — ابدأ الخيط.</span>';
         return comments.map((c) => {
           const name = c.name || c.user;
           return `
           <div class="comment">
-            <a class="avatar avatar-sm" data-avatar="${SG.esc(c.user)}" href="${profileHref(c.user)}">${SG.esc(SG.initial(name))}</a>
+            <a class="avatar avatar-sm" data-avatar="${SG.esc(c.user)}" href="${profileHref(c.user)}" aria-hidden="true" tabindex="-1">${SG.esc(SG.initial(name))}</a>
             <div class="txt"><a href="${profileHref(c.user)}"><strong>${SG.esc(name)}</strong></a> ${SG.esc(c.text)}</div>
           </div>`;
         }).join('');
@@ -61,59 +77,64 @@
 
       function render() {
         const current = me();
-        const liked = current && Array.isArray(post.likes) && post.likes.includes(current);
+        const liked = isLiked(post);
         const saved = typeof saveSystem !== 'undefined' && saveSystem.isSaved(post.id);
         const badge = typeof verificationSystem !== 'undefined' ? verificationSystem.getBadgeHtml(post.user) : '';
-        const mine = current && post.user === current;
-        const canDelete = mine || (!!current && typeof verificationSystem !== 'undefined' && verificationSystem.isAdmin(current));
+        const minePost = current && post.user === current;
+        const canDelete = minePost || (!!current && typeof verificationSystem !== 'undefined' && verificationSystem.isAdmin(current));
         const who = post.displayName || post.user;
+        const caption = post.caption ? SG.esc(post.caption).replace(/(#[\w\u0600-\u06FF_]+)/g, '<span class="tag">$1</span>') : '';
+        const total = post.commentCount != null ? Number(post.commentCount) : (post.comments || []).length;
 
         host.innerHTML = `
-          <article class="post" data-post-id="${SG.esc(post.id)}">
+          <article class="post" data-post-id="${SG.esc(post.id)}" style="margin-top:14px;--thread-color:${SG.avatarHue(post.user)}">
             <header class="post-head">
-              <a class="avatar" data-avatar="${SG.esc(post.user)}" href="${profileHref(post.user)}">${SG.esc(SG.initial(who))}</a>
+              <a class="avatar" data-avatar="${SG.esc(post.user)}" data-presence="1" href="${profileHref(post.user)}" aria-label="حساب ${SG.esc(who)}">${SG.esc(SG.initial(who))}</a>
               <div class="post-user grow">
                 <a class="truncate" href="${profileHref(post.user)}"><strong>${SG.esc(who)} ${badge}</strong></a>
                 <small>${SG.esc(SG.timeAgo(post.timestamp))}</small>
               </div>
-              ${canDelete ? `<button class="icon-btn" data-delete aria-label="حذف المنشور">${SG.icon('more')}</button>` : ''}
+              ${canDelete ? `<button class="icon-btn" data-delete aria-label="حذف المنشور" data-icon="trash"></button>` : ''}
             </header>
-            ${post.src ? `<div class="post-media"><img src="${SG.esc(post.src)}" alt="منشور"></div>` : ''}
+            ${caption ? `<p class="post-caption">${caption}</p>` : ''}
+            ${post.src ? `<div class="post-media"><img src="${SG.esc(post.src)}" alt="${SG.esc((post.caption || 'منشور').slice(0, 120))}" decoding="async"></div>` : ''}
             <div class="post-actions">
-              <button class="icon-btn${liked ? ' liked' : ''}" data-like aria-pressed="${!!liked}" aria-label="إعجاب">
+              <button class="act like${liked ? ' liked' : ''}" data-like aria-pressed="${liked}" aria-label="${liked ? 'إلغاء الإعجاب' : 'إعجاب'}">
                 <span class="heart">${SG.icon(liked ? 'heart-fill' : 'heart')}</span>
+                <span class="n num" data-like-count>${likesOf(post) ? SG.shortNumber(likesOf(post)) : ''}</span>
+                <span class="lbl">أعجبني</span>
               </button>
-              <button class="icon-btn" data-focus-comment aria-label="تعليق">${SG.icon('comment')}</button>
-              <button class="icon-btn" data-share aria-label="مشاركة">${SG.icon('share')}</button>
-              <button class="icon-btn save-btn${saved ? ' saved' : ''}" data-save aria-pressed="${!!saved}" aria-label="حفظ المنشور">${SG.icon(saved ? 'bookmark-fill' : 'bookmark')}</button>
+              <button class="act" data-focus-comment aria-label="اكتب رد">${SG.icon('comment')}<span class="n num">${total || ''}</span><span class="lbl">رد</span></button>
+              <button class="act" data-share aria-label="شارك المنشور">${SG.icon('share')}</button>
+              <button class="act save-btn${saved ? ' saved' : ''}" data-save aria-pressed="${saved}" aria-label="${saved ? 'إزالة من المحفوظات' : 'حفظ المنشور'}">${SG.icon(saved ? 'bookmark-fill' : 'bookmark')}</button>
             </div>
-            <div class="post-likes">${SG.likesLabel(Array.isArray(post.likes) ? post.likes.length : 0)}</div>
-            ${post.caption ? `<p class="post-caption"><a class="who" href="${profileHref(post.user)}">${SG.esc(who)}</a>${SG.esc(post.caption)}</p>` : ''}
-            <div class="post-time">${SG.esc(SG.timeAgo(post.timestamp))}</div>
-            <div class="comments" data-comments>${commentsHtml(post.comments)}</div>
+            <div class="thread" data-comments>${commentsHtml(post.comments)}</div>
             <form class="comment-form" data-comment-form>
-              <input class="input" type="text" placeholder="أضف تعليقًا..." maxlength="300" autocomplete="off">
-              <button class="btn btn-link" type="submit">نشر</button>
+              <label class="sr-only" for="reply-input">اكتب رد</label>
+              <input class="input" id="reply-input" type="text" placeholder="اكتب رد…" maxlength="300" autocomplete="off" enterkeyhint="send">
+              <button class="btn btn-primary btn-sm" type="submit">رد</button>
             </form>
           </article>`;
+        if (SG.hydrateIcons) SG.hydrateIcons(host);
+        SG.paintAvatars(host);
       }
 
       async function load() {
         if (!id) {
-          host.innerHTML = '<div class="empty"><p>الرابط ده ناقص.</p><a class="btn btn-ghost top-gap" href="index.html">الرئيسية</a></div>';
+          host.innerHTML = '<div class="empty"><p>الرابط ده ناقص.</p><a class="btn btn-ghost top-gap" href="index.html">الخيط</a></div>';
           return;
         }
         try {
-          post = await SG.api('/api/posts?id=' + encodeURIComponent(id));
+          post = await SG.api('/api/posts?id=' + encodeURIComponent(id) + (me() ? '&current=' + encodeURIComponent(me()) : ''));
           render();
         } catch (err) {
-          host.innerHTML = '<div class="empty"><p>المنشور مش موجود أو اتحذف.</p><a class="btn btn-ghost top-gap" href="index.html">الرئيسية</a></div>';
+          host.innerHTML = '<div class="empty"><p>المنشور مش موجود أو اتحذف.</p><a class="btn btn-ghost top-gap" href="index.html">الخيط</a></div>';
         }
       }
 
       function needLogin() {
         if (me()) return true;
-        SG.toast('سجل دخولك الأول عشان تتفاعل', 'error');
+        SG.toast('سجّل دخولك الأول عشان تتفاعل', 'error');
         return false;
       }
 
@@ -129,7 +150,7 @@
             try {
               await SG.api('/api/posts?id=' + encodeURIComponent(post.id) + '&user=' + encodeURIComponent(me()), { method: 'DELETE' });
               SG.toast('تم حذف المنشور');
-              setTimeout(() => { location.href = 'index.html'; }, 600);
+              setTimeout(() => { location.href = 'index.html'; }, 700);
             } catch (err) { SG.toast(err.message, 'error'); }
             return;
           }
@@ -140,10 +161,11 @@
               const data = await SG.api('/api/posts?action=like&postId=' + encodeURIComponent(post.id), {
                 method: 'POST', body: { currentUser: me() }
               });
-              post.likes = data.isLiked
-                ? (post.likes || []).concat([me()])
-                : (post.likes || []).filter((name) => name !== me());
+              post.liked = data.isLiked;
+              post.likesCount = data.likesCount;
+              delete post.likes;
               render();
+              SG.say(data.isLiked ? 'تم الإعجاب' : 'تم إلغاء الإعجاب');
               if (data.isLiked) {
                 SG.api('/api/social?action=notify', {
                   method: 'POST', body: { current: me(), target: post.user, type: 'like', postId: post.id }
@@ -165,8 +187,9 @@
               const on = await saveSystem.toggleSave(post.id);
               const btn = host.querySelector('[data-save]');
               btn.classList.toggle('saved', on);
+              btn.setAttribute('aria-pressed', String(on));
               btn.innerHTML = SG.icon(on ? 'bookmark-fill' : 'bookmark');
-              SG.toast(on ? 'تم حفظ المنشور' : 'تم إلغاء الحفظ');
+              SG.toast(on ? 'اتحفظ في حسابك' : 'اتشال من المحفوظات');
             } catch (err) { SG.toast(err.message, 'error'); }
             return;
           }
@@ -175,7 +198,7 @@
             const url = location.origin + '/post.html?id=' + encodeURIComponent(post.id);
             try {
               if (navigator.share) await navigator.share({ title: 'SoftWeb', url: url });
-              else { await navigator.clipboard.writeText(url); SG.toast('تم نسخ الرابط 🔗'); }
+              else { await navigator.clipboard.writeText(url); SG.toast('تم نسخ الرابط'); }
               SG.api('/api/posts?action=share&postId=' + encodeURIComponent(post.id), { method: 'POST' }).catch(() => {});
             } catch (err) { /* المستخدم قفل المشاركة */ }
           }
@@ -189,21 +212,26 @@
           const input = form.querySelector('input');
           const text = input.value.trim();
           if (!text) return;
+          const submit = form.querySelector('button');
+          submit.disabled = true;
           try {
             const data = await SG.api('/api/posts?action=comment&postId=' + encodeURIComponent(post.id), {
               method: 'POST', body: { currentUser: me(), text: text }
             });
             post.comments = data.comments;
+            post.commentCount = data.comments.length;
             input.value = '';
             render();
-            SG.toast('تم إضافة التعليق');
+            SG.toast('تم إضافة الرد');
             SG.api('/api/social?action=notify', {
               method: 'POST', body: { current: me(), target: post.user, type: 'comment', postId: post.id, preview: text }
             }).catch(() => {});
           } catch (err) { SG.toast(err.message, 'error'); }
+          finally { submit.disabled = false; }
         });
       });
     })();
   </script>
+  <script>SG.qsa('[data-brand-mark]').forEach((el) => { el.innerHTML = SG.markSvg(21); });</script>
 </body>
 </html>

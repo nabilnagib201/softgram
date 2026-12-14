@@ -1,19 +1,20 @@
 // ============================================================
 // SoftWeb — المنشورات (api/posts.js)
-// المنشورات والإعجابات والتعليقات محفوظة في Postgres (Neon)
-// فبتفضل موجودة بعد إعادة تشغيل السيرفر.
+// المنشورات والإعجابات والردود محفوظة في Postgres (Neon)
+// القائمة بترجع حمولة خفيفة (عدّادات + أول ردين) عشان تفتح بسرعة.
 // ============================================================
 
-const { query, readyDb, text, body, MAX_POSTS } = require('./_db');
+const { query, readyDb, norm, text, body, MAX_POSTS } = require('./_db');
 const { spawnActivity } = require('./_bots');
 const { requireUser, ensureSame } = require('./_auth');
 
 const MAX_IMAGE_CHARS = 3800000; // ~2.8 ميجا بعد فك الترميز
 const MAX_CAPTION = 500;
 const MAX_COMMENT = 300;
+const PAGE_DEFAULT = 20;
+const PAGE_MAX = 50;
 
-
-const POST_FIELDS = `
+const BASE_FIELDS = `
   p.id,
   p.username AS user,
   COALESCE(pr.display_name, '') AS "displayName",
@@ -23,22 +24,29 @@ const POST_FIELDS = `
   p.caption,
   p.shares_count AS "sharesCount",
   to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS timestamp,
-  COALESCE((
-    SELECT json_agg(l.username ORDER BY l.created_at, l.username)
-    FROM post_likes l WHERE l.post_id = p.id
-  ), '[]'::json) AS likes,
-  COALESCE((
-    SELECT json_agg(json_build_object(
-      'user', c.username,
-      'name', COALESCE(cp.display_name, ''),
-      'text', c.body,
-      'timestamp', to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-    ) ORDER BY c.created_at, c.id)
+  (SELECT count(*)::int FROM post_likes l WHERE l.post_id = p.id) AS "likesCount",
+  (SELECT count(*)::int FROM post_comments c WHERE c.post_id = p.id) AS "commentCount"
+`;
+
+function commentsJson(limit) {
+  const inner = `
+    SELECT c.username, COALESCE(cp.display_name, '') AS display_name, c.body, c.created_at, c.id
     FROM post_comments c
     LEFT JOIN profiles cp ON cp.username = c.username
     WHERE c.post_id = p.id
-  ), '[]'::json) AS comments
-`;
+    ORDER BY c.created_at ASC, c.id ASC
+    ${limit ? 'LIMIT ' + Number(limit) : ''}
+  `;
+  return `COALESCE((
+    SELECT json_agg(json_build_object(
+      'user', x.username,
+      'name', x.display_name,
+      'text', x.body,
+      'timestamp', to_char(x.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    ) ORDER BY x.created_at, x.id)
+    FROM (${inner}) x
+  ), '[]'::json) AS comments`;
+}
 
 const POST_FROM = `
   FROM posts p
@@ -46,8 +54,8 @@ const POST_FROM = `
   LEFT JOIN users us ON us.username = p.username
 `;
 
-function publicPost(row) {
-  return {
+function publicPost(row, withLikes) {
+  const out = {
     id: row.id,
     user: row.user,
     displayName: row.displayName || '',
@@ -55,19 +63,29 @@ function publicPost(row) {
     admin: Boolean(row.admin),
     src: row.src || '',
     caption: row.caption || '',
-    likes: Array.isArray(row.likes) ? row.likes : [],
+    likesCount: Number(row.likesCount) || 0,
+    liked: Boolean(row.liked),
+    commentCount: Number(row.commentCount) || 0,
     comments: Array.isArray(row.comments) ? row.comments : [],
     sharesCount: Number(row.sharesCount) || 0,
     timestamp: row.timestamp || new Date().toISOString()
   };
+  if (withLikes && Array.isArray(row.likes)) out.likes = row.likes;
+  return out;
 }
 
 function isImage(value) {
   return /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(value) || /^https?:\/\/[^\s]+$/i.test(value);
 }
 
-async function findPost(id) {
-  const found = await query(`SELECT ${POST_FIELDS} ${POST_FROM} WHERE p.id = $1`, [id]);
+async function findPost(id, current) {
+  const found = await query(
+    `SELECT ${BASE_FIELDS}, ${commentsJson(0)},
+       EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.username = $2) AS liked,
+       COALESCE((SELECT json_agg(l.username ORDER BY l.created_at, l.username) FROM post_likes l WHERE l.post_id = p.id), '[]'::json) AS likes
+     ${POST_FROM} WHERE p.id = $1`,
+    [id, current || '']
+  );
   return found.rows[0] || null;
 }
 
@@ -94,27 +112,46 @@ module.exports = async (req, res) => {
 
   /* ---------- قراءة ---------- */
   if (req.method === 'GET') {
+    const current = norm(q.current) || norm(session);
     const id = String(q.id || '');
     if (id) {
-      const one = await findPost(id);
+      const one = await findPost(id, current);
       if (!one) return res.status(404).json({ error: 'المنشور غير موجود' });
-      return res.status(200).json(publicPost(one));
+      return res.status(200).json(publicPost(one, true));
     }
-    /* نشاط خفيف للحسابات التجريبية كل كام ساعة */
+
+    /* نشاط خفيف للحسابات التجريبية — مش بيوقف الطلب لو حصلت مشكلة */
     try { await spawnActivity(); } catch (err) { /* النشاط اختياري */ }
 
-    const limit = Math.min(Math.max(Number(q.limit) || 100, 1), 100);
-    const only = text(q.user, 24).toLowerCase();
-    const rows = only
-      ? await query(
-        `SELECT ${POST_FIELDS} ${POST_FROM} WHERE p.username = $1 ORDER BY p.created_at DESC, p.id DESC LIMIT $2`,
-        [only, limit]
-      )
-      : await query(
-        `SELECT ${POST_FIELDS} ${POST_FROM} ORDER BY p.created_at DESC, p.id DESC LIMIT $1`,
-        [limit]
-      );
-    return res.status(200).json(rows.rows.map(publicPost));
+    const limit = Math.min(Math.max(Number(q.limit) || PAGE_DEFAULT, 1), PAGE_MAX);
+    const only = norm(q.user);
+    const before = String(q.before || '');
+    const parts = before.split('|');
+    const cursorTs = parts[0] && !isNaN(Date.parse(parts[0])) ? parts[0] : '';
+    const cursorId = parts[1] || '';
+
+    const where = [];
+    const params = [current, limit];
+    if (only) {
+      params.push(only);
+      where.push('p.username = $' + params.length);
+    }
+    if (cursorTs) {
+      params.push(cursorTs, cursorId);
+      where.push('(p.created_at, p.id) < ($' + (params.length - 1) + '::timestamptz, $' + params.length + '::text)');
+    }
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
+
+    const rows = await query(
+      `SELECT ${BASE_FIELDS}, ${commentsJson(2)},
+         EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.username = $1) AS liked
+       ${POST_FROM}
+       ${whereSql}
+       ORDER BY p.created_at DESC, p.id DESC
+       LIMIT $2`,
+      params
+    );
+    return res.status(200).json(rows.rows.map((row) => publicPost(row)));
   }
 
   /* ---------- حذف ---------- */
@@ -147,7 +184,6 @@ module.exports = async (req, res) => {
     const caption = text(data.caption, MAX_CAPTION);
     const src = typeof data.src === 'string' ? data.src : '';
 
-    if (!user) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
     if (!caption && !src) return res.status(400).json({ error: 'اكتب حاجة أو اختار صورة الأول' });
     if (src && !isImage(src)) return res.status(400).json({ error: 'الملف لازم يكون صورة' });
     if (src.length > MAX_IMAGE_CHARS) return res.status(413).json({ error: 'الصورة كبيرة جدًا، جرّب صورة أصغر' });
@@ -166,19 +202,18 @@ module.exports = async (req, res) => {
        )`,
       [MAX_POSTS]
     );
-    const post = await findPost(id);
-    return res.status(200).json({ success: true, post: publicPost(post) });
+    const post = await findPost(id, user);
+    return res.status(200).json({ success: true, post: publicPost(post, true) });
   }
 
   const postId = String(q.postId || '');
-  const existing = await query('SELECT id FROM posts WHERE id = $1', [postId]);
+  const existing = await query('SELECT id, username FROM posts WHERE id = $1', [postId]);
   if (existing.rowCount === 0) return res.status(404).json({ error: 'المنشور غير موجود' });
   const currentUser = ensureSame(session, data.currentUser, res);
   if (!currentUser) return;
 
   /* ---------- إعجاب ---------- */
   if (action === 'like') {
-    if (!currentUser) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
     const removed = await query('DELETE FROM post_likes WHERE post_id = $1 AND username = $2', [postId, currentUser]);
     let isLiked = false;
     if (removed.rowCount === 0) {
@@ -192,17 +227,17 @@ module.exports = async (req, res) => {
     return res.status(200).json({ success: true, likesCount: counted.rows[0].n, isLiked: isLiked });
   }
 
-  /* ---------- تعليق ---------- */
+  /* ---------- رد ---------- */
   if (action === 'comment') {
-    if (!currentUser) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
     const comment = text(data.text, MAX_COMMENT);
-    if (!comment) return res.status(400).json({ error: 'اكتب التعليق الأول' });
+    if (!comment) return res.status(400).json({ error: 'اكتب الرد الأول' });
     await query(
       'INSERT INTO post_comments (post_id, username, body) VALUES ($1, $2, $3)',
       [postId, currentUser, comment]
     );
-    const updated = await findPost(postId);
-    return res.status(200).json({ success: true, comments: publicPost(updated).comments });
+    const updated = await findPost(postId, currentUser);
+    const fresh = publicPost(updated, false);
+    return res.status(200).json({ success: true, comments: fresh.comments, commentCount: fresh.commentCount });
   }
 
   /* ---------- مشاركة ---------- */
