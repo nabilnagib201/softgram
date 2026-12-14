@@ -138,6 +138,9 @@ CREATE TABLE IF NOT EXISTS post_comments (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS post_comments_post_idx ON post_comments (post_id, created_at);
+/* الرد على رد: عمود بيشاور على الرد الأصلي، واسم صاحبه عشان يتعرض من غير join */
+ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS reply_to bigint;
+ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS reply_user text NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS follows (
   follower text NOT NULL,

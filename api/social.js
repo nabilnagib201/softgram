@@ -65,16 +65,48 @@ async function publicProfile(user) {
   };
 }
 
-async function following(user) {
+/* قوائم المتابعة بتترجع بحد أقصى — العدد الحقيقي بييجي من users.followers_count
+   عشان صفحة أي حساب تفضل سريعة مهما كبرت الشبكة */
+const LIST_CAP = 300;
+
+async function following(user, limit) {
   const key = norm(user);
-  const rows = await query('SELECT target FROM follows WHERE follower = $1 ORDER BY created_at ASC', [key]);
+  const rows = await query(
+    'SELECT target FROM follows WHERE follower = $1 ORDER BY created_at ASC LIMIT $2',
+    [key, limit || LIST_CAP]
+  );
   return rows.rows.map((row) => row.target);
 }
 
-async function followers(user) {
+async function followers(user, limit) {
   const key = norm(user);
-  const rows = await query('SELECT follower FROM follows WHERE target = $1 ORDER BY created_at ASC', [key]);
+  const rows = await query(
+    'SELECT follower FROM follows WHERE target = $1 ORDER BY created_at ASC LIMIT $2',
+    [key, limit || LIST_CAP]
+  );
   return rows.rows.map((row) => row.follower);
+}
+
+/* عدّادات المتابعة من غير ما نسحب كل الأسماء */
+async function followStats(user, current) {
+  const key = norm(user);
+  const who = norm(current);
+  const rows = await query(
+    `SELECT COALESCE(u.followers_count, 0)::int AS fans,
+            (SELECT count(*)::int FROM follows f WHERE f.follower = $1) AS following,
+            CASE WHEN $2 = '' THEN false ELSE EXISTS (
+              SELECT 1 FROM follows f WHERE f.follower = $2 AND f.target = $1
+            ) END AS is_following
+     FROM (SELECT $1::text AS username) x
+     LEFT JOIN users u ON u.username = x.username`,
+    [key, who]
+  );
+  const row = rows.rows[0] || {};
+  return {
+    fans: Number(row.fans) || 0,
+    following: Number(row.following) || 0,
+    isFollowing: Boolean(row.is_following)
+  };
 }
 
 async function savedList(user) {
@@ -117,29 +149,6 @@ async function activeStories() {
   });
   Object.keys(out).forEach((key) => { out[key] = out[key].slice(-MAX_STORIES_PER_USER); });
   return out;
-}
-
-async function knownUsers() {
-  const rows = await query(
-    `SELECT DISTINCT name FROM (
-       SELECT username AS name FROM users
-       UNION SELECT username FROM profiles
-       UNION SELECT username FROM posts
-       UNION SELECT follower FROM follows
-       UNION SELECT target FROM follows
-     ) AS all_names WHERE name <> ''`
-  );
-  const names = new Set(DEFAULT_USERS);
-  rows.rows.forEach((row) => names.add(norm(row.name)));
-  names.delete('');
-  return Array.from(names);
-}
-
-async function followerCounts() {
-  const rows = await query('SELECT target, count(*)::int AS n FROM follows GROUP BY target');
-  const counts = {};
-  rows.rows.forEach((row) => { counts[row.target] = row.n; });
-  return counts;
 }
 
 async function people(names, current) {
@@ -257,7 +266,7 @@ module.exports = async (req, res) => {
         activeStories()
       ]);
 
-      const names = new Set([].concat(follows, fans));
+      const names = new Set([].concat(follows.slice(0, 600), fans.slice(0, 600)));
       notes.forEach((note) => names.add(note.from));
       Object.keys(storyMap).forEach((name) => names.add(name));
 
@@ -295,17 +304,15 @@ module.exports = async (req, res) => {
       const user = norm(q.user);
       const current = norm(q.current);
       if (!user) return res.status(400).json({ error: 'محتاج اسم المستخدم' });
-      const [profile, follows, fans] = await Promise.all([
+      const [profile, stats] = await Promise.all([
         publicProfile(user),
-        following(user),
-        followers(user)
+        followStats(user, current)
       ]);
-      const mine = current ? await following(current) : [];
       return res.status(200).json({
         profile: profile,
-        followersCount: fans.length,
-        followingCount: follows.length,
-        isFollowing: current ? mine.indexOf(user) !== -1 : false,
+        followersCount: stats.fans,
+        followingCount: stats.following,
+        isFollowing: stats.isFollowing,
         isMe: current === user
       });
     }

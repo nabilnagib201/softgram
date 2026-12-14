@@ -38,6 +38,13 @@
     return Array.isArray(post.likes) && current ? post.likes.includes(current) : false;
   }
 
+  /* @الاسم بيتحول للينك بروفايل، والنص بيتأمّن قبل أي HTML */
+  function commentText(value) {
+    return SG.esc(value || '').replace(/@([\w\u0600-\u06FF_]+)/g, function (all, name) {
+      return '<a class="mention" href="' + profileHref(name) + '">@' + SG.esc(name) + '</a>';
+    });
+  }
+
   function commentsHtml(post, limit) {
     const list = commentsOf(post);
     const total = countOf(post);
@@ -45,9 +52,10 @@
     const shown = limit ? list.slice(0, limit) : list;
     const rows = shown.map((c) => {
       const name = c.name || c.user;
-      return '<div class="comment">' +
+      const replyTo = c.replyTo ? '<span class="reply-to">رد على <strong>' + SG.esc(c.replyName || c.replyUser || '') + '</strong></span> ' : '';
+      return '<div class="comment' + (c.replyTo ? ' reply' : '') + '">' +
         '<a class="avatar avatar-sm" data-avatar="' + SG.esc(c.user || '') + '" href="' + profileHref(c.user) + '" aria-hidden="true" tabindex="-1">' + SG.esc(SG.initial(name)) + '</a>' +
-        '<div class="txt"><a href="' + profileHref(c.user) + '"><strong>' + SG.esc(name) + '</strong></a> ' + SG.esc(c.text) + '</div>' +
+        '<div class="txt"><a href="' + profileHref(c.user) + '"><strong>' + SG.esc(name) + '</strong></a> ' + replyTo + commentText(c.text) + '</div>' +
         '</div>';
     }).join('');
     const more = total > shown.length

@@ -32,19 +32,26 @@ const BASE_FIELDS = `
 function commentsJson(limit) {
   const inner = `
     SELECT c.username, COALESCE(cp.display_name, '') AS display_name,
-           COALESCE(cp.avatar_v, '') AS avatar_v, c.body, c.created_at, c.id
+           COALESCE(cp.avatar_v, '') AS avatar_v, c.body, c.created_at, c.id,
+           c.reply_to, c.reply_user,
+           COALESCE(rp.display_name, c.reply_user) AS reply_name
     FROM post_comments c
     LEFT JOIN profiles cp ON cp.username = c.username
+    LEFT JOIN profiles rp ON rp.username = c.reply_user AND c.reply_user <> ''
     WHERE c.post_id = p.id
     ORDER BY c.created_at ASC, c.id ASC
     ${limit ? 'LIMIT ' + Number(limit) : ''}
   `;
   return `COALESCE((
     SELECT json_agg(json_build_object(
+      'id', x.id,
       'user', x.username,
       'name', x.display_name,
       'avatarV', x.avatar_v,
       'text', x.body,
+      'replyTo', x.reply_to,
+      'replyUser', x.reply_user,
+      'replyName', CASE WHEN x.reply_to IS NULL THEN '' ELSE x.reply_name END,
       'timestamp', to_char(x.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
     ) ORDER BY x.created_at, x.id)
     FROM (${inner}) x
@@ -235,9 +242,23 @@ module.exports = async (req, res) => {
   if (action === 'comment') {
     const comment = text(data.text, MAX_COMMENT);
     if (!comment) return res.status(400).json({ error: 'اكتب الرد الأول' });
+    /* رد على رد تاني؟ بنتحقق إن الرد الأصلي في نفس البوست */
+    let replyTo = null;
+    let replyUser = '';
+    const parentId = Number(data.replyTo) || 0;
+    if (parentId > 0) {
+      const parent = await query(
+        'SELECT id, username FROM post_comments WHERE id = $1 AND post_id = $2',
+        [parentId, postId]
+      );
+      if (parent.rowCount) {
+        replyTo = parent.rows[0].id;
+        replyUser = parent.rows[0].username;
+      }
+    }
     await query(
-      'INSERT INTO post_comments (post_id, username, body) VALUES ($1, $2, $3)',
-      [postId, currentUser, comment]
+      'INSERT INTO post_comments (post_id, username, body, reply_to, reply_user) VALUES ($1, $2, $3, $4, $5)',
+      [postId, currentUser, comment, replyTo, replyUser]
     );
     const updated = await findPost(postId, currentUser);
     const fresh = publicPost(updated, false);

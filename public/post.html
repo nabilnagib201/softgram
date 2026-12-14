@@ -77,14 +77,21 @@
       const likesOf = (p) => Array.isArray(p.likes) ? p.likes.length : (Number(p.likesCount) || 0);
       const isLiked = (p) => typeof p.liked === 'boolean' ? p.liked : (Array.isArray(p.likes) && !!me() && p.likes.includes(me()));
 
+      function commentText(value) {
+        return SG.esc(value || '').replace(/@([\w\u0600-\u06FF_]+)/g, function (all, name) {
+          return '<a class="mention" href="' + profileHref(name) + '">@' + SG.esc(name) + '</a>';
+        });
+      }
+
       function commentsHtml(comments) {
         if (!comments || !comments.length) return '<span class="empty-comments">لسه مفيش ردود — ابدأ الخيط.</span>';
         return comments.map((c) => {
           const name = c.name || c.user;
+          const replyTo = c.replyTo ? `<span class="reply-to">رد على <strong>${SG.esc(c.replyName || c.replyUser || '')}</strong></span> ` : '';
           return `
-          <div class="comment">
+          <div class="comment${c.replyTo ? ' reply' : ''}">
             <a class="avatar avatar-sm" data-avatar="${SG.esc(c.user)}" href="${profileHref(c.user)}" aria-hidden="true" tabindex="-1">${SG.esc(SG.initial(name))}</a>
-            <div class="txt"><a href="${profileHref(c.user)}"><strong>${SG.esc(name)}</strong></a> ${SG.esc(c.text)}</div>
+            <div class="txt"><a href="${profileHref(c.user)}"><strong>${SG.esc(name)}</strong></a> ${replyTo}${commentText(c.text)}</div>
           </div>`;
         }).join('');
       }

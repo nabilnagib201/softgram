@@ -1,15 +1,22 @@
 // ============================================================
 // SoftWeb — تهيئة الحسابات التجريبية (scripts/seed-accounts.js)
 // بيقرا DATABASE_URL ويضيف حسابات لحد العدد المطلوب، وبيدّي كل
-// حساب طبع ثابت في جدول personas، وببيبني شبكة متابعة واقعية
-// (كل واحد بيتبع اللي شبهه، وفيه ناس مشهورة وناس بتتابع ٠).
-// التشغيل: DATABASE_URL=... node scripts/seed-accounts.js 50000
+// حساب طبع ثابت، وبيبني شبكة متابعة واقعية.
+//
+// التشغيل: DATABASE_URL=... node scripts/seed-accounts.js 500000
+// السكربت بيشتغل على مراحل: لو الوقت خلص بيرجع تاني يكمل من حيث
+// وقف (ON CONFLICT DO NOTHING)، فممكن تشغله كذا مرة ورا بعض.
+//
+// مساحة التخزين: الحسابات البوت بتتخزن من غير كلمة سر (مش بتسجل
+// دخول)، والطبع بيتخزن للحسابات اللي بتنشر بس، وشبكة المتابعة
+// بتبني من الأول لكل الحسابات اللي بتتابع.
 // ============================================================
 
 const crypto = require('crypto');
 const { Pool } = require('pg');
 
-const TARGET = Number(process.argv[2] || 50000);
+const TARGET = Number(process.argv[2] || 500000);
+const MAX_SECONDS = Number(process.env.SEED_SECONDS || 95);
 const RAW = String(process.env.DATABASE_URL || '').trim();
 if (!RAW) {
   console.error('DATABASE_URL مش موجود');
@@ -18,8 +25,8 @@ if (!RAW) {
 const pool = new Pool({ connectionString: RAW.split('?')[0], max: 4, ssl: { rejectUnauthorized: false } });
 
 const MALE = ('أحمد محمد محمود مصطفى إبراهيم خالد يوسف عمر علي حسن حسين طارق كريم عمرو شريف وائل هشام سامح رمضان عادل مجدي ياسر بسام سيد صابر فتحي عاطف رأفت ثروت مينا بيشوي جرجس نبيل أسامة تامر هاني أيمن رامي شادي زياد آدم أنس بلال تميم جهاد حمزة سيف مروان مؤمن نشأت وليد يحيى').split(' ');
-const FEMALE = ('مريم فاطمة آية سارة نورهان هبة منى رانيا دينا شيماء إيمان سلمى ياسمين أمنية ندى رنا هدى نهى صفاء أميرة دعاء إسراء بسنت مي رغد جميلة حسناء سماح ولاء غادة سوسن إنجي نهال مها سارة نسمة حنان عبير رحمة تقى زينب سمية فاتن سعاد رقية ملك جنى ليلى ميار هالة').split(' ');
-const FAMILY = ('عبدالحميد الشرقاوي الغزالي الفولي الحلبي القاضي عوض الطاهر مختار فهمي بيومي عبدالرازق وهدان خليل نصر البنا الشافعي هريدي مجاهد صبري شعبان عرفة دياب سليمان حجازي شلبي عامر منصور الشاذلي زهران بركات الجندي عياد سيف النجار الحداد الطنطاوي المصري الحسيني العدل رزق سلامة بدوي سعيد فرغلي قنديل مرسي الشامي الحلواني الجزار حمدان رمضان عثمان زايد درويش بسيوني شقير عميرة غانم قطب كامل لطفي مهنا نصار هلال واصل يونس أبو زيد الألفي الحديدي الخولي الديب الرفاعي الزيني السقا').split(' ');
+const FEMALE = ('مريم فاطمة آية سارة نورهان هبة منى رانيا دينا شيماء إيمان سلمى ياسمين أمنية ندى رنا هدى نهى صفاء أميرة دعاء إسراء بسنت مي رغد جميلة حسناء سماح ولاء غادة سوسن إنجي نهال مها نسمة حنان عبير رحمة تقى زينب سمية فاتن سعاد رقية ملك جنى ليلى ميار هالة').split(' ');
+const FAMILY = ('عبدالحميد الشرقاوي الغزالي الفولي الحلبي القاضي عوض الطاهر مختار فهمي بيومي عبدالرازق وهدان خليل نصر البنا الشافعي هريدي مجاهد صبري شعبان عرفة دياب سليمان حجازي شلبي عامر منصور الشاذلي زهران بركات الجندي عياد سيف النجار الحداد الطنطاوي المصري الحسيني العدل رزق سلامة بدوي سعيد فرغلي قنديل مرسي الشامي الحلواني الجزار حمدان رمضان عثمان زايد درايش بسيوني شقير عميرة غانم قطب كامل لطفي مهنا نصار هلال واصل يونس الألفي الحديدي الخولي الديب الرفاعي الزيني السقا').split(' ');
 
 const TOPIC_WEIGHT = [
   ['life', 18], ['study', 15], ['tech', 13], ['food', 8], ['football', 8], ['music', 7],
@@ -41,18 +48,36 @@ const BIOS = {
 };
 const TONES = ['casual', 'casual', 'casual', 'playful', 'dry', 'formal'];
 
+const MAX_NAME = 24;           /* الحد اللي التطبيق بيقص عنده الأسماء */
+const POSTER_PERCENT = 8;      /* نسبة الحسابات اللي بتنشر فعلًا */
+const FOLLOWERS_WANTED = 145000; /* عدد الحسابات اللي بتتابع حد */
+
 function hashOf(value) {
   let hash = 7;
   const text = String(value || '');
   for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) % 1000003;
   return hash;
 }
+/* الهاش القديم بيدّي أرقام مترابطة (الاسمين اللي بينهم فرق بسيط بيطلعوا
+   قريبين)، فبنخلط قبل ما ناخد باقي القسمة عشان التوزيع يبقى عادل */
+function mix(value) {
+  let h = value >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x7feb352d);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x846ca68b);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+function roll(value, salt, modulo) {
+  return mix(hashOf(String(salt) + '::' + value)) % modulo;
+}
 function pickIndex(list, hash, salt) {
   return list[((hash >> salt) + salt * 7) % list.length];
 }
 function weightedTopic(hash) {
   const total = TOPIC_WEIGHT.reduce((sum, item) => sum + item[1], 0);
-  let roll = (hash % 1000) / 1000 * total;
+  let roll = ((hash % 1000) + 0.5) / 1000 * total;
   for (const item of TOPIC_WEIGHT) {
     roll -= item[1];
     if (roll <= 0) return item[0];
@@ -60,24 +85,39 @@ function weightedTopic(hash) {
   return 'life';
 }
 function personaFor(username) {
-  const hash = hashOf(username);
+  const hash = mix(hashOf(username));
   const roll = hash % 100;
   const activity = roll < 45 ? 0 : roll < 73 ? 1 : roll < 92 ? 2 : 3;
-  const peakRoll = hash % 100;
+  const peakRoll = (hash >>> 7) % 100;
   const peak = peakRoll < 40 ? 21 + (hash % 5) % 24 : peakRoll < 75 ? 7 + (hash % 5) : 12 + (hash % 9);
   return {
-    topic: weightedTopic(hash),
+    topic: weightedTopic(hash % 1000),
     activity: activity,
     peak: peak % 24,
-    tone: pickIndex(TONES, hash, 3),
-    verbosity: hash % 3,
+    tone: TONES[(hash >>> 11) % TONES.length],
+    verbosity: (hash >>> 3) % 3,
     typo: hash % 5 === 0 ? 0.2 : hash % 3 === 0 ? 0.07 : 0,
     emoji: hash % 4 === 0 ? 0 : hash % 3 === 0 ? 2 : 1,
-    off_day: hash % 9 === 0 ? hash % 7 : -1
+    off_day: hash % 9 === 0 ? (hash >>> 5) % 7 : -1
   };
 }
-function passHash(username) {
-  return crypto.createHash('sha256').update('softweb::' + crypto.randomBytes(9).toString('hex') + username).digest('hex');
+/* الحسابات اللي بتنشر: نسبة صغيرة من الشبكة، والباقي بيتفرج ويتفاعل.
+   بنستخدم هاش مختلف عن هاش الطبع، عشان اختيار الناشرين ميتلخبطش مع
+   توزيع النشاط (لو استخدمنا نفس الهاش كل الناشرين يطلعوا نشاط صفر) */
+function isPoster(username) {
+  return roll(username, 'poster', 100) < POSTER_PERCENT;
+}
+/* الحسابات اللي بتتابع حد: رقم ثابت عشان الشبكة متتغيرش مع كل تشغيل.
+   ٢٩٠ من كل ١٠٠٠ = ١٤٥ ألف من ٥٠٠ ألف */
+const FOLLOWER_PERMILLE = 290;
+function isFollower(username) {
+  return roll(username, 'follower', 1000) < FOLLOWER_PERMILLE;
+}
+function displayNameFor(first, family) {
+  const hash = hashOf(first + family);
+  if (hash % 13 === 0) return first;
+  if (hash % 17 === 0) return first + ' ' + family.charAt(0) + '.';
+  return first + ' ' + family;
 }
 function shuffle(list) {
   for (let i = list.length - 1; i > 0; i -= 1) {
@@ -86,113 +126,91 @@ function shuffle(list) {
   }
   return list;
 }
-function displayNameFor(first, family) {
-  const hash = hashOf(first + family);
-  if (hash % 13 === 0) return first;
-  if (hash % 17 === 0) return first + ' ' + family.charAt(0) + '.';
-  return first + ' ' + family;
+
+const started = Date.now();
+function timeLeft() {
+  return MAX_SECONDS - (Date.now() - started) / 1000;
 }
 
 async function main() {
-  const started = Date.now();
   process.env.DATABASE_URL = RAW.split('?')[0];
   const { readyDb } = require('../api/_db');
   await readyDb();
-  const have = await pool.query('SELECT username, is_admin FROM users');
+
+  /* ---------- 1) الحسابات ---------- */
+  const have = await pool.query('SELECT username FROM users');
   const existing = new Set(have.rows.map((row) => row.username));
-  const admins = have.rows.filter((row) => row.is_admin).map((row) => row.username);
   console.log('existing users:', existing.size);
 
-  /* 1) أسماء جديدة لحد العدد المطلوب.
-     الاسم التلاتي (أول + أب + عيلة) بيدي تنويع كبير: ١٥٠ × ١٥٠ × ٦٠ */
   const ALL_FIRST = MALE.concat(FEMALE);
-  const fresh = [];
-  let tries = 0;
-  while (existing.size < TARGET && tries < TARGET * 60) {
-    tries += 1;
-    const first = ALL_FIRST[Math.floor(Math.random() * ALL_FIRST.length)];
-    const middle = ALL_FIRST[Math.floor(Math.random() * ALL_FIRST.length)];
-    const family = FAMILY[Math.floor(Math.random() * FAMILY.length)];
-    if (middle === first) continue;
-    const username = first + '_' + middle + '_' + family;
-    if (existing.has(username)) continue;
-    existing.add(username);
-    fresh.push([username, first, family]);
-  }
-  let suffix = 2;
-  while (existing.size < TARGET) {
-    const first = ALL_FIRST[suffix % ALL_FIRST.length];
-    const family = FAMILY[(suffix * 7) % FAMILY.length];
-    const username = first + '_' + family + suffix;
-    suffix += 1;
-    if (existing.has(username)) continue;
-    existing.add(username);
-    fresh.push([username, first, family]);
-  }
-  console.log('new accounts to add:', fresh.length);
+  let added = 0;
+  const CHUNK = 2000;
 
-  /* 2) إدخال الحسابات على دفعات */
-  const CHUNK = 1500;
-  for (let start = 0; start < fresh.length; start += CHUNK) {
-    const slice = fresh.slice(start, start + CHUNK);
+  while (existing.size < TARGET && timeLeft() > 8) {
+    const batch = [];
+    let guard = 0;
+    while (batch.length < CHUNK && existing.size + batch.length < TARGET && guard < CHUNK * 40) {
+      guard += 1;
+      const first = ALL_FIRST[Math.floor(Math.random() * ALL_FIRST.length)];
+      const middle = ALL_FIRST[Math.floor(Math.random() * ALL_FIRST.length)];
+      const family = FAMILY[Math.floor(Math.random() * FAMILY.length)];
+      if (middle === first) continue;
+      const username = first + '_' + middle + '_' + family;
+      if (username.length > MAX_NAME) continue;
+      if (existing.has(username)) continue;
+      existing.add(username);
+      batch.push([username, first, family]);
+    }
+    if (!batch.length) break;
     const names = [];
-    const hashes = [];
-    const joins = [];
     const displayNames = [];
     const bios = [];
-    const topics = [];
-    const activities = [];
-    const peaks = [];
-    const tones = [];
-    const verbs = [];
-    const typos = [];
-    const emojis = [];
-    const offs = [];
-    for (const [username, first, family] of slice) {
-      const person = personaFor(username);
+    const joins = [];
+    for (const [username, first, family] of batch) {
       const hash = hashOf(username);
       names.push(username);
-      hashes.push(passHash(username));
-      joins.push(new Date(Date.now() - Math.floor(Math.pow(Math.random(), 1.7) * 560) * 86400000));
       displayNames.push(displayNameFor(first, family));
-      bios.push(hash % 3 === 0 ? '' : pickIndex(BIOS[person.topic], hash, 2));
-      topics.push(person.topic);
-      activities.push(person.activity);
-      peaks.push(person.peak);
-      tones.push(person.tone);
-      verbs.push(person.verbosity);
-      typos.push(person.typo);
-      emojis.push(person.emoji);
-      offs.push(person.off_day);
+      bios.push(hash % 3 === 0 ? '' : pickIndex(BIOS[weightedTopic(hash)], hash, 2));
+      joins.push(new Date(Date.now() - Math.floor(Math.pow(Math.random(), 1.7) * 560) * 86400000));
     }
+    /* البوتات من غير كلمة سر: مش بيسجلوا دخول، وتوفير ٦٤ بايت لكل حساب */
     await pool.query(
-      `INSERT INTO users (username, pass_hash, joined) SELECT * FROM unnest($1::text[], $2::text[], $3::timestamptz[]) ON CONFLICT DO NOTHING`,
-      [names, hashes, joins]
+      `INSERT INTO users (username, pass_hash, joined)
+       SELECT * FROM unnest($1::text[], $2::text[], $3::timestamptz[]) ON CONFLICT DO NOTHING`,
+      [names, names.map(() => ''), joins]
     );
     await pool.query(
-      `INSERT INTO profiles (username, display_name, bio) SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) ON CONFLICT DO NOTHING`,
+      `INSERT INTO profiles (username, display_name, bio)
+       SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) ON CONFLICT DO NOTHING`,
       [names, displayNames, bios]
     );
-    await pool.query(
-      `INSERT INTO personas (username, topic, activity, peak, tone, verbosity, typo, emoji, off_day)
-       SELECT * FROM unnest($1::text[], $2::text[], $3::smallint[], $4::smallint[], $5::text[], $6::smallint[], $7::real[], $8::smallint[], $9::smallint[])
-       ON CONFLICT DO NOTHING`,
-      [names, topics, activities, peaks, tones, verbs, typos, emojis, offs]
-    );
-    process.stdout.write('.');
+    added += batch.length;
+    if (added % 20000 === 0) console.log('added', added, 'users, time left', Math.round(timeLeft()) + 's');
   }
-  console.log('\nusers now:', (await pool.query('SELECT count(*)::int AS n FROM users')).rows[0].n);
 
-  /* 3) الحسابات القديمة كمان لازم يبقى ليها طبع */
-  const missing = await pool.query(
-    `SELECT u.username FROM users u LEFT JOIN personas p ON p.username = u.username
-     WHERE p.username IS NULL AND u.is_admin = false`
+  const total = (await pool.query('SELECT count(*)::int AS n FROM users')).rows[0].n;
+  console.log('users now:', total, '| added this run:', added);
+
+  if (total < TARGET) {
+    console.log('STOP: users not complete yet — run again to continue');
+    await pool.end();
+    return;
+  }
+
+  /* ---------- 2) كلمات السر القديمة بتتشال (البوتات بس) ---------- */
+  const cleared = await pool.query(
+    "UPDATE users SET pass_hash = '' WHERE is_admin = false AND pass_hash <> ''"
   );
-  if (missing.rowCount) {
-    const names = missing.rows.map((row) => row.username);
-    const rows = names.map((username) => Object.assign({ username: username }, personaFor(username)));
-    for (let start = 0; start < rows.length; start += CHUNK) {
-      const slice = rows.slice(start, start + CHUNK);
+  if (cleared.rowCount) console.log('cleared bot passwords:', cleared.rowCount);
+
+  /* ---------- 3) الطبع للحسابات اللي بتنشر بس ---------- */
+  const done = await pool.query("SELECT value FROM meta WHERE key = 'seed_personas_v2'");
+  if (!done.rowCount) {
+    const rows = (await pool.query('SELECT username FROM users WHERE is_admin = false')).rows;
+    const posters = rows.filter((row) => isPoster(row.username));
+    await pool.query('DELETE FROM personas');
+    for (let start = 0; start < posters.length; start += CHUNK) {
+      const slice = posters.slice(start, start + CHUNK).map((row) => Object.assign({ username: row.username }, personaFor(row.username)));
       await pool.query(
         `INSERT INTO personas (username, topic, activity, peak, tone, verbosity, typo, emoji, off_day)
          SELECT * FROM unnest($1::text[], $2::text[], $3::smallint[], $4::smallint[], $5::text[], $6::smallint[], $7::real[], $8::smallint[], $9::smallint[])
@@ -201,96 +219,109 @@ async function main() {
           slice.map((r) => r.tone), slice.map((r) => r.verbosity), slice.map((r) => r.typo), slice.map((r) => r.emoji), slice.map((r) => r.off_day)]
       );
     }
-    console.log('personas backfilled:', rows.length);
+    await pool.query("INSERT INTO meta (key, value) VALUES ('seed_personas_v2', 'done') ON CONFLICT (key) DO UPDATE SET value = 'done'");
+    console.log('personas rebuilt for', posters.length, 'posters');
   }
-  await pool.query('DELETE FROM personas WHERE username NOT IN (SELECT username FROM users)');
 
-  /* 4) شبكة المتابعة */
-  const people = await pool.query(
-    `SELECT p.username, p.topic, p.activity FROM personas p JOIN users u ON u.username = p.username
-     WHERE u.is_admin = false`
-  );
-  const byTopic = {};
-  for (const row of people.rows) {
-    (byTopic[row.topic] = byTopic[row.topic] || []).push(row.username);
-  }
-  const all = people.rows.map((row) => row.username);
-  const stars = shuffle(all.slice()).slice(0, 400);
-  const admin = admins[0] || '';
+  /* ---------- 4) شبكة المتابعة ---------- */
+  const graph = await pool.query("SELECT value FROM meta WHERE key = 'seed_graph_v2'");
+  if (!graph.rowCount) {
+    const all = (await pool.query('SELECT username, is_admin FROM users')).rows;
+    const bots = all.filter((row) => !row.is_admin).map((row) => row.username);
+    const admins = all.filter((row) => row.is_admin).map((row) => row.username);
 
-  await pool.query('ALTER TABLE follows DISABLE TRIGGER follows_count_change').catch(() => {});
-  const pairs = new Set();
-  const rowsToInsert = [];
-  for (const row of people.rows) {
-    const hash = hashOf(row.username);
-    let count = 0;
-    const roll = hash % 100;
-    if (roll < 22) count = 0;
-    else if (roll < 62) count = 1 + (hash % 3);
-    else if (roll < 88) count = 4 + (hash % 5);
-    else if (roll < 97) count = 9 + (hash % 12);
-    else count = 20 + (hash % 30);
-    for (let i = 0; i < count; i += 1) {
-      let target = '';
-      if (Math.random() < 0.25) target = stars[Math.floor(Math.random() * stars.length)];
-      else if (Math.random() < 0.72) {
-        const pool = byTopic[row.topic] || all;
-        target = pool[Math.floor(Math.random() * pool.length)];
-      } else target = all[Math.floor(Math.random() * all.length)];
-      if (!target || target === row.username) continue;
-      const key = row.username + '>' + target;
-      if (pairs.has(key)) continue;
-      pairs.add(key);
-      rowsToInsert.push([row.username, target]);
-    }
-    /* نسبة صغيرة بتتابع صاحب الموقع */
-    if (admin && hash % 40 === 0) {
-      const key = row.username + '>' + admin;
-      if (!pairs.has(key)) { pairs.add(key); rowsToInsert.push([row.username, admin]); }
-    }
-  }
-  console.log('follow edges to add:', rowsToInsert.length);
-  for (let start = 0; start < rowsToInsert.length; start += 5000) {
-    const slice = rowsToInsert.slice(start, start + 5000);
-    await pool.query(
-      `INSERT INTO follows (follower, target, created_at)
-       SELECT f, t, now() - (random() * 400) * interval '1 day'
-       FROM unnest($1::text[], $2::text[]) AS x(f, t) ON CONFLICT DO NOTHING`,
-      [slice.map((p) => p[0]), slice.map((p) => p[1])]
+    /* المتابعات الحقيقية بتتحفظ زي ما هي */
+    const keep = await pool.query(
+      `SELECT f.follower, f.target FROM follows f
+       JOIN users u ON u.username = f.follower
+       WHERE u.is_admin = true`
     );
-    process.stdout.write('+');
+    console.log('keeping real follows:', keep.rowCount);
+
+    await pool.query('ALTER TABLE follows DISABLE TRIGGER follows_count_change').catch(() => {});
+    await pool.query('TRUNCATE follows');
+
+    /* النجوم: أعلى 400 حساب حسب الهاش — ناس معروفة عند الكل */
+    const stars = bots.slice().sort((a, b) => mix(hashOf(a)) - mix(hashOf(b))).slice(0, 400);
+    const byTopic = {};
+    for (const name of bots) (byTopic[weightedTopic(hashOf(name))] = byTopic[weightedTopic(hashOf(name))] || []).push(name);
+
+    const followers = bots.filter((name) => isFollower(name));
+    console.log('accounts that follow:', followers.length);
+
+    let edges = 0;
+    let batch = [];
+    const flush = async () => {
+      if (!batch.length) return;
+      await pool.query(
+        `INSERT INTO follows (follower, target, created_at)
+         SELECT f, t, now() - (random() * 500) * interval '1 day'
+         FROM unnest($1::text[], $2::text[]) AS x(f, t) ON CONFLICT DO NOTHING`,
+        [batch.map((p) => p[0]), batch.map((p) => p[1])]
+      );
+      edges += batch.length;
+      batch = [];
+    };
+
+    for (const follower of followers) {
+      const hash = hashOf(follower);
+      const roll = hash % 100;
+      let count = 1;
+      if (roll < 40) count = 1 + (hash % 2);
+      else if (roll < 75) count = 3 + (hash % 3);
+      else if (roll < 95) count = 6 + (hash % 4);
+      else count = 10 + (hash % 9);
+      const seen = new Set();
+      for (let i = 0; i < count; i += 1) {
+        let target = '';
+        const pickRoll = (hash + i * 37) % 100;
+        if (pickRoll < 22) target = stars[(hash + i * 11) % stars.length];
+        else if (pickRoll < 85) {
+          const sameTopic = byTopic[weightedTopic(hash)] || bots;
+          target = sameTopic[(hash + i * 53) % sameTopic.length];
+        } else target = bots[(hash + i * 71) % bots.length];
+        if (!target || target === follower || seen.has(target)) continue;
+        seen.add(target);
+        batch.push([follower, target]);
+      }
+      /* نسبة صغيرة بتتابع صاحب الموقع */
+      if (admins.length && hash % 60 === 0) {
+        const admin = admins[hash % admins.length];
+        if (!seen.has(admin)) { seen.add(admin); batch.push([follower, admin]); }
+      }
+      if (batch.length >= 5000) await flush();
+    }
+    await flush();
+    for (const row of keep.rows) {
+      await pool.query(
+        'INSERT INTO follows (follower, target) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [row.follower, row.target]
+      );
+    }
+    console.log('follow edges:', edges);
+
+    /* العدادات من الأول، وبعدها نشغّل التريجر تاني */
+    await pool.query('UPDATE users SET followers_count = 0');
+    await pool.query(
+      `UPDATE users u SET followers_count = c.n
+       FROM (SELECT target, count(*)::int AS n FROM follows GROUP BY target) c
+       WHERE c.target = u.username`
+    );
+    await pool.query('ALTER TABLE follows ENABLE TRIGGER follows_count_change').catch(() => {});
+    await pool.query("INSERT INTO meta (key, value) VALUES ('seed_graph_v2', 'done') ON CONFLICT (key) DO UPDATE SET value = 'done'");
+    console.log('follow graph rebuilt');
   }
-  console.log('');
 
-  /* 5) إعادة تشغيل عدّاد المتابعين */
-  await pool.query(
-    `UPDATE users u SET followers_count = COALESCE((SELECT count(*) FROM follows f WHERE f.target = u.username), 0)`
-  );
-  await pool.query('ALTER TABLE follows ENABLE TRIGGER follows_count_change').catch(() => {});
-  await pool.query(
-    `DO $do$ BEGIN
-       IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'follows_count_change') THEN
-         CREATE TRIGGER follows_count_change AFTER INSERT OR DELETE ON follows
-           FOR EACH ROW EXECUTE FUNCTION softweb_follow_count();
-       END IF;
-     END $do$;`
-  );
-
-  const stats = await pool.query(
-    `SELECT (SELECT count(*) FROM users) users, (SELECT count(*) FROM profiles) profiles,
-            (SELECT count(*) FROM personas) personas, (SELECT count(*) FROM follows) follows,
-            (SELECT count(*) FROM posts) posts, (SELECT count(*) FROM post_likes) likes,
-            (SELECT count(*) FROM post_comments) comments,
-            (SELECT count(*) FROM users WHERE followers_count > 0) with_followers,
-            (SELECT max(followers_count) FROM users) top_followers,
-            (SELECT pg_size_pretty(pg_database_size(current_database()))) db_size`
-  );
-  console.log(stats.rows[0]);
-  console.log('seconds:', Math.round((Date.now() - started) / 1000));
+  /* ---------- 5) تنظيف المساحة ---------- */
+  await pool.query('DROP INDEX IF EXISTS follows_follower_idx').catch(() => {});
+  const size = (await pool.query("SELECT pg_size_pretty(pg_database_size(current_database())) AS size")).rows[0].size;
+  console.log('database size:', size);
+  console.log('done in', Math.round((Date.now() - started) / 1000) + 's');
   await pool.end();
 }
 
-main().catch((err) => {
-  console.error('seed failed:', err.message);
+main().catch(async (err) => {
+  console.error('ERR', err.message);
+  try { await pool.end(); } catch (e) { /* ignore */ }
   process.exit(1);
 });

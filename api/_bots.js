@@ -640,6 +640,58 @@ function buildComment(person, caption, postTopic) {
   return styleLine(pick(pool), person, 'comment');
 }
 
+/* ============================================================
+   محادثة بين الناس: رد على كلام اللي قبله، مش قوالب منفصلة
+   ============================================================ */
+
+const ANSWER_POOL = [
+  'أيوه، جرّبتها كذا مرة', 'بدأت بحاجة صغيرة وكمّلت', 'أول مرة كانت صعبة، بعدها بقى عادي',
+  'على حسب اليوم، ساعات بخلص بسرعة', 'سألت حد خبير وقالي نفس الكلام', 'السر إنك تبدأ وخلاص',
+  'مش محتاجة أكتر من ربع ساعة في اليوم', 'عملتها في البيت، مش محتاج حاجة غريبة',
+  'جربتها امبارح وطلعت أسهل من اللي كنت فاكره', 'الحكاية كلها ترتيب وقت'
+];
+const FOLLOWUP_POOL = [
+  'وإنت عملتها إزاي؟', 'طيب النتيجة كانت إيه؟', 'بتعمل كده كل يوم؟',
+  'فيه حاجة ناقصة؟', 'ومع الوقت بقى أسهل؟', 'ينفع تشرح أكتر؟'
+];
+const THANKS_POOL = ['شكرًا يا صاحبي 🙏', 'تسلم، ده يشجع', 'ربنا يخليك', 'حبيبي، كلامك حلو'];
+const AGREE_POOL = ['أيوه بالظبط', 'ده اللي بقوله', 'متفق معاك جدًا', 'كلامك صح', 'معاك في دي'];
+const DISAGREE_POOL = ['أنا شايف العكس', 'مش متأكد من ده بصراحة', 'ممكن، بس التجربة عندي مختلفة', 'بتهزر؟ 😅'];
+const JOKE_POOL = ['ضحكت 😂', 'ده حصل معايا برضه', 'حلوة دي', 'الله يسامحك 😂'];
+const SUPPORT_POOL = ['ربنا يوفقك', 'هتعدي، كمل', 'إنت أقرب مما تتخيل', 'خدها واحدة واحدة', 'أنا مريت بنفس المرحلة'];
+
+const QUESTION_HINTS = ['إزاي', 'ازاي', 'فين', 'إيه', 'ايه', 'مين', 'ليه', 'امتى', 'كام', 'هل', 'بتعمل', 'جربت'];
+
+function looksLikeQuestion(line) {
+  const value = String(line || '');
+  return /[؟?]\s*$/.test(value) || QUESTION_HINTS.some((word) => value.indexOf(word) !== -1);
+}
+
+/* بيرد على كلام حد تاني: الإجابة على قد السؤال، والطبع بيدخل في الصياغة */
+function replyToLine(parentBody, parentUser, person) {
+  const body = String(parentBody || '');
+  let pool;
+  if (looksLikeQuestion(body)) {
+    /* سؤال بياخد إجابة، وأحياناً سؤال راجع */
+    pool = chance(0.72) ? ANSWER_POOL : FOLLOWUP_POOL;
+  } else if (/شكر|تسلم|ربنا يخليك/.test(body)) {
+    pool = THANKS_POOL;
+  } else if (/تعبت|زهقت|مش قادر|صعب|مضايق|امتحان/.test(body)) {
+    pool = SUPPORT_POOL;
+  } else if (/غلط|مش متفق|بس أنا|بتهزر/.test(body)) {
+    pool = DISAGREE_POOL;
+  } else if (/😂|😅/.test(body)) {
+    pool = JOKE_POOL;
+  } else {
+    /* كلام عادي: اتفاق، تعليق، أو سؤال بيكمل الكلام */
+    const pickRoll = randInt(0, 9);
+    pool = pickRoll < 4 ? AGREE_POOL : pickRoll < 7 ? COMMENT_POOL : FOLLOWUP_POOL;
+  }
+  let line = pick(pool);
+  if (parentUser && chance(0.42)) line = '@' + parentUser + ' ' + line;
+  return styleLine(line, person, 'comment');
+}
+
 /* ---------------- أجزاء النشاط ---------------- */
 
 async function addLikes(postId, author, people) {
@@ -667,46 +719,107 @@ async function addLikes(postId, author, people) {
   );
 }
 
-/* سلسلة ردود: حد يعلّق، صاحب البوست يرد، وحد تالت يدخل الكلام */
+/* سلسلة ردود: حد يعلّق، حد تاني يرد عليه، والأول يرد، وصاحب البوست يدخل،
+   وحد تالت يشارك — كلام مترابط مش كومنتات منفصلة */
 async function addThread(postId, author, caption, createdAt, people, owner) {
-  const used = [];
-  const rows = [];
-  let minutes = randInt(1, 7);
-  let firstCommenter = null;
-  const count = randInt(1, 3);
   const postTopic = owner ? owner.topic : '';
-  for (let i = 0; i < count; i += 1) {
+  const used = [];
+  const speakers = [];
+  const wanted = chance(0.18) ? 3 : 2;
+  for (let i = 0; i < wanted; i += 1) {
     const person = pickFromPool(people, { minActivity: 1, exclude: author, used: used });
     if (!person) break;
     used.push(person.username);
-    rows.push([postId, person.username, buildComment(person, caption, postTopic),
-      new Date(Math.min(Date.now() - 15000, createdAt.getTime() + minutes * 60000))]);
-    if (!firstCommenter) firstCommenter = person;
-    minutes += randInt(1, 5);
+    speakers.push(person);
   }
-  if (!rows.length) return;
-  if (firstCommenter && chance(0.6)) {
-    const line = chance(0.35) ? '@' + firstCommenter.username + ' ' + pick(REPLIES) : pick(REPLIES);
-    rows.push([postId, author, styleLine(line, owner, 'comment'),
-      new Date(Math.min(Date.now() - 5000, createdAt.getTime() + (minutes + randInt(2, 14)) * 60000))]);
-  }
-  if (firstCommenter && chance(0.4)) {
-    const joiner = pickFromPool(people, { minActivity: 1, exclude: author, used: used });
-    if (joiner) {
-      const line = chance(0.5) ? '@' + firstCommenter.username + ' ' + pick(COMMENT_POOL) : pick(COMMENT_POOL);
-      rows.push([postId, joiner.username, styleLine(line, joiner, 'comment'),
-        new Date(Math.min(Date.now() - 4000, createdAt.getTime() + (minutes + randInt(4, 25)) * 60000))]);
+  if (!speakers.length) return;
+
+  const turns = [];
+  let minutes = randInt(1, 8);
+  const say = (person, body, parent) => {
+    turns.push({
+      user: person.username,
+      body: body,
+      parent: parent,
+      at: new Date(Math.min(Date.now() - 12000, createdAt.getTime() + minutes * 60000))
+    });
+    minutes += randInt(1, 6);
+  };
+  const lastTurnOf = (username) => {
+    for (let i = turns.length - 1; i >= 0; i -= 1) if (turns[i].user === username) return i;
+    return -1;
+  };
+
+  const first = speakers[0];
+  say(first, buildComment(first, caption, postTopic), -1);
+
+  const second = speakers[1];
+  if (second) {
+    say(second, replyToLine(turns[0].body, first.username, second), 0);
+    if (chance(0.6)) {
+      const back = lastTurnOf(second.username);
+      say(first, replyToLine(turns[back].body, second.username, first), back);
     }
   }
-  if (firstCommenter && chance(0.07)) {
-    rows.push([postId, firstCommenter.username, '*قصدي ' + pick(COMMENT_POOL), new Date(Date.now() - randInt(5, 40) * 1000)]);
+
+  /* صاحب البوست بيدخل الكلام */
+  if (owner && chance(0.5)) {
+    const target = turns.length > 1 ? randInt(0, turns.length - 1) : 0;
+    const line = chance(0.4) ? '@' + turns[target].user + ' ' + pick(REPLIES) : pick(REPLIES);
+    say(owner, styleLine(line, owner, 'comment'), target);
   }
 
-  await query(
+  /* حد تالت يشارك، ساعات برد على واحد منهم */
+  const third = speakers[2];
+  if (third) {
+    if (chance(0.45) && turns.length) {
+      const target = randInt(0, turns.length - 1);
+      say(third, replyToLine(turns[target].body, turns[target].user, third), target);
+    } else {
+      say(third, buildComment(third, caption, postTopic), -1);
+    }
+  }
+
+  /* لفّة كلام زيادة بين اتنين */
+  if (turns.length >= 2 && chance(0.3)) {
+    const speaker = pick(speakers);
+    const target = turns.length - 1;
+    say(speaker, replyToLine(turns[target].body, turns[target].user, speaker), target);
+  }
+
+  /* غلطة وبعدها تصحيح */
+  if (chance(0.08) && turns.length) {
+    const last = turns[turns.length - 1];
+    const person = speakers.find((p) => p.username === last.user) || first;
+    turns.push({
+      user: last.user,
+      body: styleLine('*قصدي ' + pick(COMMENT_POOL), person, 'comment'),
+      parent: turns.length - 1,
+      at: new Date(Date.now() - randInt(5, 40) * 1000)
+    });
+  }
+
+  const inserted = await query(
     `INSERT INTO post_comments (post_id, username, body, created_at)
-     SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::timestamptz[])`,
-    [rows.map((row) => row[0]), rows.map((row) => row[1]), rows.map((row) => row[2]), rows.map((row) => row[3])]
+     SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::timestamptz[])
+     RETURNING id`,
+    [turns.map((t) => postId), turns.map((t) => t.user), turns.map((t) => t.body), turns.map((t) => t.at)]
   );
+  const ids = inserted.rows.map((row) => Number(row.id));
+  const links = [];
+  turns.forEach((turn, index) => {
+    if (turn.parent >= 0 && ids[index] && ids[turn.parent]) {
+      links.push([ids[index], ids[turn.parent], turns[turn.parent].user]);
+    }
+  });
+  if (links.length) {
+    await query(
+      `UPDATE post_comments c SET reply_to = v.parent_id, reply_user = v.parent_user
+       FROM (SELECT unnest($1::bigint[]) AS id, unnest($2::bigint[]) AS parent_id, unnest($3::text[]) AS parent_user) v
+       WHERE c.id = v.id`,
+      [links.map((l) => l[0]), links.map((l) => l[1]), links.map((l) => l[2])]
+    );
+  }
 }
 
 async function addPost(person, avoid, people) {
@@ -743,10 +856,23 @@ async function touchExistingPost(people) {
       [post.id, fan.username]
     );
   } else {
-    await query(
-      'INSERT INTO post_comments (post_id, username, body) VALUES ($1, $2, $3)',
-      [post.id, fan.username, buildComment(fan, post.caption, (await personaOf(post.username) || {}).topic)]
+    /* ساعات بيرد على آخر رد في البوست، مش على البوست نفسه */
+    const last = await query(
+      'SELECT id, username, body FROM post_comments WHERE post_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1',
+      [post.id]
     );
+    const parent = last.rows[0];
+    if (parent && parent.username !== fan.username && chance(0.55)) {
+      await query(
+        'INSERT INTO post_comments (post_id, username, body, reply_to, reply_user) VALUES ($1, $2, $3, $4, $5)',
+        [post.id, fan.username, replyToLine(parent.body, parent.username, fan), parent.id, parent.username]
+      );
+    } else {
+      await query(
+        'INSERT INTO post_comments (post_id, username, body) VALUES ($1, $2, $3)',
+        [post.id, fan.username, buildComment(fan, post.caption, (await personaOf(post.username) || {}).topic)]
+      );
+    }
   }
 }
 
@@ -844,27 +970,31 @@ async function roomChat(admin, people) {
   const first = pickFromPool(people, { minActivity: 1, used: used });
   if (!first) return;
   used.push(first.username);
-  const second = pickFromPool(people, { minActivity: 1, used: used });
-  const pair = chance(0.55) && second ? pick(ROOM_PAIRS) : null;
+
+  const recent = await recentRoomLines();
+  const fresh = ROOM_LINES.concat(ROOM_LINES_EXTRA).filter((line) => recent.indexOf(line) === -1);
+  let opener = fresh.length ? pick(fresh) : pick(ROOM_LINES_EXTRA);
+  if (admin && chance(0.12)) opener = '@' + admin + ' ' + opener;
+
   const rows = [];
-  if (pair) {
-    rows.push([newId('m'), first.username, ROOM, styleLine(pair[0], first, 'room'), backdate(randInt(12, 40))]);
-    rows.push([newId('m'), second.username, ROOM, styleLine(pair[1], second, 'room'), backdate(randInt(2, 10))]);
-  } else {
-    const recent = await recentRoomLines();
-    const pool = ROOM_LINES.concat(ROOM_LINES_EXTRA).filter((line) => recent.indexOf(line) === -1);
-    let line = pool.length ? pick(pool) : pick(ROOM_LINES_EXTRA);
-    if (admin && chance(0.18)) line = '@' + admin + ' ' + line;
-    else if (recent.length && chance(0.2)) {
-      const speaker = await query(
-        `SELECT from_user FROM messages WHERE to_user = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
-        [ROOM]
-      );
-      const who = speaker.rows[0] && speaker.rows[0].from_user;
-      if (who && who !== first.username) line = '@' + who + ' ' + line;
-    }
-    rows.push([newId('m'), first.username, ROOM, styleLine(line, first, 'room'), backdate(randInt(1, 30))]);
+  let minutes = randInt(16, 42);
+  rows.push([newId('m'), first.username, ROOM, styleLine(opener, first, 'room'), backdate(minutes)]);
+
+  /* اللي بعده بيرد على كلامه، وبعدهم حد تالت يدخل — الغرفة بتبقى حوار */
+  let prevUser = first.username;
+  let prevBody = rows[0][3];
+  const replies = chance(0.62) ? randInt(2, 3) : 1;
+  for (let i = 0; i < replies; i += 1) {
+    const speaker = pickFromPool(people, { minActivity: 1, exclude: prevUser, used: used.length >= 3 ? [] : used });
+    if (!speaker) break;
+    used.push(speaker.username);
+    minutes = Math.max(1, minutes - randInt(2, 9));
+    const body = replyToLine(prevBody, prevUser, speaker);
+    rows.push([newId('m'), speaker.username, ROOM, body, backdate(minutes)]);
+    prevUser = speaker.username;
+    prevBody = body;
   }
+
   await query(
     `INSERT INTO messages (id, from_user, to_user, body, created_at)
      SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::timestamptz[])`,
