@@ -63,6 +63,8 @@
 
     <div class="chips" id="history-chips" style="padding:4px 0 10px"></div>
 
+    <p class="net-stats" id="net-stats" hidden></p>
+
     <section id="results-card" hidden aria-live="polite">
       <h2 class="section-title"><span data-icon="search" data-icon-size="16"></span> نتائج البحث</h2>
       <div id="search-people"></div>
@@ -168,6 +170,18 @@
           </a>`;
       }
 
+      async function loadNetworkStats() {
+        try {
+          const stats = await SG.api('/api/social?action=stats');
+          const host = document.getElementById('net-stats');
+          if (!host || !stats) return;
+          host.textContent = SG.shortNumber(stats.users) + ' حساب · '
+            + SG.shortNumber(stats.follows) + ' متابعة · '
+            + SG.shortNumber(stats.comments) + ' رد';
+          host.hidden = false;
+        } catch (err) { /* الإحصاء مش أساسي */ }
+      }
+
       async function loadPanels() {
         try {
           const all = await SG.api('/api/posts?limit=60');
@@ -198,6 +212,7 @@
 
       document.addEventListener('DOMContentLoaded', async () => {
         renderHistory();
+        loadNetworkStats();
         if (user()) await SG.social.refresh();
         loadPanels();
 

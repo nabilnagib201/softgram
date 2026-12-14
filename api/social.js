@@ -23,6 +23,8 @@ const MAX_DISPLAY = 32;
 const MAX_STORY_CHARS = 900000; // ~650 كيلو بعد فك الترميز
 const MAX_STORIES_PER_USER = 10;
 
+let statsCache = null;
+
 /* ---------------- قراءات ---------------- */
 
 async function profileRow(user) {
@@ -357,6 +359,20 @@ module.exports = async (req, res) => {
           isFollowing: Boolean(row.isFollowing)
         }))
       });
+    }
+
+    /* إحصاء الشبكة — بيتحسب مرة كل دقيقة وبعدها بيتخدم من الذاكرة */
+    if (action === 'stats') {
+      if (statsCache && Date.now() - statsCache.at < 60000) return res.status(200).json(statsCache.value);
+      const counted = await query(
+        `SELECT (SELECT count(*) FROM users)::int AS users,
+                (SELECT count(*) FROM follows)::int AS follows,
+                (SELECT count(*) FROM posts)::int AS posts,
+                (SELECT count(*) FROM post_comments)::int AS comments`
+      );
+      const value = counted.rows[0];
+      statsCache = { at: Date.now(), value: value };
+      return res.status(200).json(value);
     }
 
     if (action === 'badges') {
