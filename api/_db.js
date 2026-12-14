@@ -31,8 +31,13 @@ function profile(user) {
   return store.profiles[key];
 }
 
+function profileRead(user) {
+  const store = db();
+  return store.profiles[norm(user)] || { displayName: '', bio: '' };
+}
+
 function displayName(user) {
-  const saved = profile(user).displayName;
+  const saved = profileRead(user).displayName;
   return saved || norm(user);
 }
 
@@ -59,4 +64,4 @@ function notify(target, payload) {
   return item;
 }
 
-module.exports = { db, norm, profile, displayName, notify, MAX_NOTIFICATIONS, DEFAULT_USERS };
+module.exports = { db, norm, profile, profileRead, displayName, notify, MAX_NOTIFICATIONS, DEFAULT_USERS };

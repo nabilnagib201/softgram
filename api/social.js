@@ -4,7 +4,7 @@
 // البيانات في ذاكرة السيرفر (مؤقتة) زي باقي الـ API.
 // ============================================================
 
-const { db, norm, profile, displayName, notify, DEFAULT_USERS } = require('./_db');
+const { db, norm, profile, profileRead, displayName, notify, DEFAULT_USERS } = require('./_db');
 
 const MAX_BIO = 160;
 const MAX_DISPLAY = 32;
@@ -27,6 +27,11 @@ function body(req) {
 }
 
 function following(user) {
+  const store = db();
+  return store.follows[norm(user)] || [];
+}
+
+function followingWrite(user) {
   const store = db();
   const key = norm(user);
   if (!Array.isArray(store.follows[key])) store.follows[key] = [];
@@ -73,7 +78,7 @@ function activeStories() {
 
 function publicProfile(user) {
   const key = norm(user);
-  const row = profile(key);
+  const row = profileRead(key);
   return { user: key, displayName: row.displayName || key, bio: row.bio || '' };
 }
 
@@ -196,7 +201,7 @@ module.exports = async (req, res) => {
     const target = norm(data.target);
     if (!current || !target) return res.status(400).json({ error: 'بيانات ناقصة' });
     if (current === target) return res.status(400).json({ error: 'مش ممكن تتابع نفسك' });
-    const mine = following(current);
+    const mine = followingWrite(current);
     const at = mine.indexOf(target);
     if (action === 'follow') {
       if (at === -1) {
