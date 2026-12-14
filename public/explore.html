@@ -72,11 +72,12 @@
 
       function personRow(person) {
         const name = person.displayName || person.user;
+        const badge = typeof verificationSystem !== 'undefined' ? verificationSystem.getBadgeHtml(person.user) : '';
         return `
           <div class="list-row">
-            <a class="avatar" href="profile.html?u=${encodeURIComponent(person.user)}">${SG.esc(SG.initial(name))}</a>
+            <a class="avatar" data-avatar="${SG.esc(person.user)}" href="profile.html?u=${encodeURIComponent(person.user)}">${SG.esc(SG.initial(name))}</a>
             <div class="meta grow">
-              <a href="profile.html?u=${encodeURIComponent(person.user)}"><strong>${SG.esc(name)}</strong></a>
+              <a href="profile.html?u=${encodeURIComponent(person.user)}"><strong>${SG.esc(name)} ${badge}</strong></a>
               <div class="muted">@${SG.esc(person.user)} · ${person.followers} متابِع</div>
             </div>
             <button class="btn btn-sm ${person.isFollowing ? 'btn-ghost' : 'btn-gold'}" data-follow="${SG.esc(person.user)}">

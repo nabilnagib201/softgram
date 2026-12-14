@@ -139,7 +139,7 @@
         const following = user.isFollowing;
         return `
           <div class="list-row">
-            <a class="avatar" href="profile.html?u=${encodeURIComponent(user.user)}">${SG.esc(SG.initial(name))}</a>
+            <a class="avatar" data-avatar="${SG.esc(user.user)}" href="profile.html?u=${encodeURIComponent(user.user)}">${SG.esc(SG.initial(name))}</a>
             <div class="meta grow">
               <a href="profile.html?u=${encodeURIComponent(user.user)}"><strong>${SG.esc(name)}</strong></a>
               <div class="muted">@${SG.esc(user.user)} · ${user.followers} متابِع</div>
@@ -181,7 +181,9 @@
 
       async function load() {
         if (!target) { SG.requireAuth(); return; }
+        await SG.loadBadges();
 
+        el('profile-avatar').dataset.avatar = target;
         el('profile-avatar').textContent = SG.initial(target);
         el('profile-name').textContent = target;
         el('profile-username').textContent = '@' + target;
@@ -192,11 +194,14 @@
           const info = await SG.api('/api/social?action=profile&user=' + encodeURIComponent(target) +
             '&current=' + encodeURIComponent(me()));
           const name = info.profile.displayName || target;
-          el('profile-name').textContent = name;
+          const badge = typeof verificationSystem !== 'undefined' ? verificationSystem.getBadgeHtml(target) : '';
+          const chip = info.profile.admin ? ' <span class="admin-chip">أدمن</span>' : '';
+          el('profile-name').innerHTML = SG.esc(name) + ' ' + badge + chip;
           el('profile-username').textContent = '@' + target;
           el('profile-bio-text').textContent = info.profile.bio || (mine() ? 'اضغط تعديل البروفايل واكتب بايو عنك.' : 'مفيش بايو.');
           el('stat-followers').textContent = info.followersCount;
           el('stat-following').textContent = info.followingCount;
+          el('profile-avatar').dataset.avatar = target;
           el('profile-avatar').textContent = SG.initial(name);
           document.title = name + ' (@' + target + ') · SoftWeb';
 
@@ -264,7 +269,8 @@
                 body: { current: SG.user.get(), displayName: el('edit-name').value, bio: el('edit-bio').value }
               });
               SG.social.data.profile = data.profile;
-              el('profile-name').textContent = data.profile.displayName || target;
+              el('profile-name').innerHTML = SG.esc(data.profile.displayName || target) + ' ' +
+                (typeof verificationSystem !== 'undefined' ? verificationSystem.getBadgeHtml(target) : '');
               el('profile-avatar').textContent = SG.initial(data.profile.displayName || target);
               el('profile-bio-text').textContent = data.profile.bio || 'مفيش بايو.';
               el('edit-modal').classList.remove('open');

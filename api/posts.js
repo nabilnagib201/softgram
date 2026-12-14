@@ -5,6 +5,7 @@
 // ============================================================
 
 const { query, readyDb, text, body, MAX_POSTS } = require('./_db');
+const { spawnActivity } = require('./_bots');
 const { requireUser, ensureSame } = require('./_auth');
 
 const MAX_IMAGE_CHARS = 3800000; // ~2.8 ميجا بعد فك الترميز
@@ -15,6 +16,9 @@ const MAX_COMMENT = 300;
 const POST_FIELDS = `
   p.id,
   p.username AS user,
+  COALESCE(pr.display_name, '') AS "displayName",
+  COALESCE(us.is_verified, false) AS verified,
+  COALESCE(us.is_admin, false) AS admin,
   p.src,
   p.caption,
   p.shares_count AS "sharesCount",
@@ -26,17 +30,29 @@ const POST_FIELDS = `
   COALESCE((
     SELECT json_agg(json_build_object(
       'user', c.username,
+      'name', COALESCE(cp.display_name, ''),
       'text', c.body,
       'timestamp', to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
     ) ORDER BY c.created_at, c.id)
-    FROM post_comments c WHERE c.post_id = p.id
+    FROM post_comments c
+    LEFT JOIN profiles cp ON cp.username = c.username
+    WHERE c.post_id = p.id
   ), '[]'::json) AS comments
+`;
+
+const POST_FROM = `
+  FROM posts p
+  LEFT JOIN profiles pr ON pr.username = p.username
+  LEFT JOIN users us ON us.username = p.username
 `;
 
 function publicPost(row) {
   return {
     id: row.id,
     user: row.user,
+    displayName: row.displayName || '',
+    verified: Boolean(row.verified),
+    admin: Boolean(row.admin),
     src: row.src || '',
     caption: row.caption || '',
     likes: Array.isArray(row.likes) ? row.likes : [],
@@ -51,7 +67,7 @@ function isImage(value) {
 }
 
 async function findPost(id) {
-  const found = await query(`SELECT ${POST_FIELDS} FROM posts p WHERE p.id = $1`, [id]);
+  const found = await query(`SELECT ${POST_FIELDS} ${POST_FROM} WHERE p.id = $1`, [id]);
   return found.rows[0] || null;
 }
 
@@ -84,9 +100,12 @@ module.exports = async (req, res) => {
       if (!one) return res.status(404).json({ error: 'المنشور غير موجود' });
       return res.status(200).json(publicPost(one));
     }
+    /* نشاط خفيف للحسابات التجريبية كل كام ساعة */
+    try { await spawnActivity(); } catch (err) { /* النشاط اختياري */ }
+
     const limit = Math.min(Math.max(Number(q.limit) || 100, 1), 100);
     const rows = await query(
-      `SELECT ${POST_FIELDS} FROM posts p ORDER BY p.created_at DESC, p.id DESC LIMIT $1`,
+      `SELECT ${POST_FIELDS} ${POST_FROM} ORDER BY p.created_at DESC, p.id DESC LIMIT $1`,
       [limit]
     );
     return res.status(200).json(rows.rows.map(publicPost));
@@ -100,7 +119,9 @@ module.exports = async (req, res) => {
     const found = await query('SELECT id, username FROM posts WHERE id = $1', [id]);
     const post = found.rows[0];
     if (!post) return res.status(404).json({ error: 'المنشور غير موجود' });
-    if (post.username !== owner) {
+    const rights = await query('SELECT is_admin FROM users WHERE username = $1', [owner]);
+    const isAdmin = Boolean(rights.rows[0] && rights.rows[0].is_admin);
+    if (post.username !== owner && !isAdmin) {
       return res.status(403).json({ error: 'مش مسموح تحذف منشور مش بتاعك' });
     }
     await query('DELETE FROM posts WHERE id = $1', [id]);

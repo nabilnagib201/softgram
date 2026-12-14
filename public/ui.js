@@ -18,6 +18,27 @@
     return clean ? clean.charAt(0).toUpperCase() : '؟';
   };
 
+  /* ---------- صور رمزية: تدرّج لونه ثابت من الاسم (مفيش صور محفوظة) ---------- */
+  SG.avatarGradient = (name) => {
+    const text = String(name == null ? '' : name).trim() || '؟';
+    let hash = 0;
+    for (let i = 0; i < text.length; i += 1) {
+      hash = (hash * 31 + text.charCodeAt(i)) % 360;
+    }
+    const second = (hash + 46) % 360;
+    return 'linear-gradient(135deg, hsl(' + hash + ' 64% 54%), hsl(' + second + ' 70% 36%))';
+  };
+
+  SG.paintAvatars = (root) => {
+    SG.qsa('.avatar', root || document).forEach((el) => {
+      const name = el.dataset.avatar || el.textContent || '؟';
+      if (el.dataset.gradName === name) return;
+      el.style.background = SG.avatarGradient(name);
+      el.style.color = '#fff';
+      el.dataset.gradName = name;
+    });
+  };
+
   SG.currentPage = () => {
     const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
     return file === '' ? 'index.html' : file;
@@ -253,6 +274,27 @@
     SG.qsa('[data-install]').forEach((btn) => btn.classList.add('hidden'));
   };
 
+  /* ---------- شارات التوثيق (من السيرفر) ---------- */
+  SG.badges = { verified: [], admins: [] };
+  try {
+    const savedBadges = JSON.parse(localStorage.getItem('sg_badges') || 'null');
+    if (savedBadges && Array.isArray(savedBadges.verified) && Array.isArray(savedBadges.admins)) {
+      SG.badges = savedBadges;
+    }
+  } catch (e) { /* كاش قديم */ }
+
+  SG.loadBadges = async () => {
+    try {
+      const data = await SG.api('/api/social?action=badges');
+      SG.badges = {
+        verified: (data.verified || []).map((name) => String(name).toLowerCase()),
+        admins: (data.admins || []).map((name) => String(name).toLowerCase())
+      };
+      try { localStorage.setItem('sg_badges', JSON.stringify(SG.badges)); } catch (e) { /* ignore */ }
+    } catch (e) { /* يشتغل بالكاش لو الشبكة وقعت */ }
+    return SG.badges;
+  };
+
   /* ---------- boot ---------- */
   document.addEventListener('DOMContentLoaded', () => {
     if (SG.hydrateIcons) SG.hydrateIcons(document);
@@ -262,6 +304,16 @@
     SG.refreshBadges();
     SG.qsa('[data-theme-toggle]').forEach((b) => b.addEventListener('click', () => {}));
     SG.qsa('[data-install]').forEach((btn) => btn.addEventListener('click', SG.promptInstall));
+    SG.paintAvatars();
+    let repaintQueued = false;
+    const repaint = () => {
+      if (repaintQueued) return;
+      repaintQueued = true;
+      requestAnimationFrame(() => { repaintQueued = false; SG.paintAvatars(); });
+    };
+    new MutationObserver(repaint).observe(document.body, {
+      childList: true, subtree: true, characterData: true
+    });
     SG.registerSW();
   });
 })();

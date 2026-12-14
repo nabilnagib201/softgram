@@ -39,6 +39,8 @@
     const liked = Array.isArray(post.likes) && current ? post.likes.includes(current) : false;
     const badge = typeof verificationSystem !== 'undefined' ? verificationSystem.getBadgeHtml(post.user) : '';
     const mine = current && post.user === current;
+    const canDelete = mine || (!!current && typeof verificationSystem !== 'undefined' && verificationSystem.isAdmin(current));
+    const who = post.displayName || post.user || 'ضيف';
     const saved = typeof saveSystem !== 'undefined' && saveSystem.isSaved(post.id);
 
     const article = document.createElement('article');
@@ -49,11 +51,11 @@
 
     article.innerHTML = `
       <header class="post-head">
-        <a class="avatar" href="${profileHref(post.user)}" aria-label="حساب ${SG.esc(post.user || 'ضيف')}">${SG.esc(SG.initial(post.user))}</a>
+        <a class="avatar" data-avatar="${SG.esc(post.user || '')}" href="${profileHref(post.user)}" aria-label="حساب ${SG.esc(who)}">${SG.esc(SG.initial(who))}</a>
         <div class="post-user grow">
-          <a class="truncate" href="${profileHref(post.user)}"><strong>${SG.esc(post.user || 'ضيف')} ${badge}</strong></a>
+          <a class="truncate" href="${profileHref(post.user)}"><strong>${SG.esc(who)} ${badge}</strong></a>
         </div>
-        ${mine ? `<button class="icon-btn" data-delete title="حذف المنشور" aria-label="حذف المنشور">${SG.icon('more')}</button>` : ''}
+        ${canDelete ? `<button class="icon-btn" data-delete title="حذف المنشور" aria-label="حذف المنشور">${SG.icon('more')}</button>` : ''}
       </header>
       ${post.src ? `<a class="post-media" href="${postHref(post.id)}"><img src="${SG.esc(post.src)}" alt="منشور ${SG.esc(post.user || '')}" loading="lazy"></a>` : ''}
       <div class="post-actions">
@@ -65,7 +67,7 @@
         <button class="icon-btn save-btn${saved ? ' saved' : ''}" data-save aria-pressed="${saved}" aria-label="حفظ المنشور">${SG.icon(saved ? 'bookmark-fill' : 'bookmark')}</button>
       </div>
       <div class="post-likes">${SG.likesLabel(likesCount(post))}</div>
-      ${post.caption ? `<p class="post-caption"><a class="who" href="${profileHref(post.user)}">${SG.esc(post.user || 'ضيف')}</a>${SG.esc(post.caption)}</p>` : ''}
+      ${post.caption ? `<p class="post-caption"><a class="who" href="${profileHref(post.user)}">${SG.esc(who)}</a>${SG.esc(post.caption)}</p>` : ''}
       ${(post.comments || []).length ? `<a class="btn btn-link" style="padding:6px 14px 0;display:block" href="${postHref(post.id)}">عرض كل التعليقات (<span data-comment-count>${post.comments.length}</span>)</a>` : ''}
       <div class="post-time">${SG.esc(SG.timeAgo(post.timestamp))}</div>
       <div class="comments" data-comments>${commentsHtml(post.comments)}</div>
@@ -79,12 +81,14 @@
 
   function commentsHtml(comments) {
     if (!comments || !comments.length) return '<span class="empty-comments">كن أول واحد يعلّق.</span>';
-    return comments.map((c) => `
+    return comments.map((c) => {
+      const name = c.name || c.user;
+      return `
       <div class="comment">
-        <a class="avatar avatar-sm" href="${profileHref(c.user)}">${SG.esc(SG.initial(c.user))}</a>
-        <div class="txt"><a href="${profileHref(c.user)}"><strong>${SG.esc(c.user)}</strong></a> ${SG.esc(c.text)}</div>
-      </div>
-    `).join('');
+        <a class="avatar avatar-sm" data-avatar="${SG.esc(c.user || '')}" href="${profileHref(c.user)}">${SG.esc(SG.initial(name))}</a>
+        <div class="txt"><a href="${profileHref(c.user)}"><strong>${SG.esc(name)}</strong></a> ${SG.esc(c.text)}</div>
+      </div>`;
+    }).join('');
   }
 
   /* ---------------- actions (delegated) ---------------- */
@@ -386,6 +390,7 @@
     updatePublishState();
 
     try {
+      await SG.loadBadges();
       if (me()) await SG.social.refresh();
       else await SG.social.loadStories();
       SG.refreshBadges();

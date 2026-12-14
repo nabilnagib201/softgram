@@ -38,8 +38,24 @@ async function displayName(user) {
 
 async function publicProfile(user) {
   const key = norm(user);
-  const row = await profileRow(key);
-  return { user: key, displayName: row.display_name || key, bio: row.bio || '' };
+  const found = await query(
+    `SELECT COALESCE(p.display_name, '') AS display_name,
+            COALESCE(p.bio, '') AS bio,
+            COALESCE(u.is_verified, false) AS verified,
+            COALESCE(u.is_admin, false) AS admin
+     FROM (SELECT $1::text AS username) AS x
+     LEFT JOIN profiles p ON p.username = x.username
+     LEFT JOIN users u ON u.username = x.username`,
+    [key]
+  );
+  const row = found.rows[0] || {};
+  return {
+    user: key,
+    displayName: row.display_name || key,
+    bio: row.bio || '',
+    verified: Boolean(row.verified),
+    admin: Boolean(row.admin)
+  };
 }
 
 async function following(user) {
@@ -121,17 +137,43 @@ async function followerCounts() {
 
 async function people(names, current) {
   const who = norm(current);
-  const mine = who ? await following(who) : [];
-  const counts = await followerCounts();
-  const out = [];
-  for (const name of names) {
+  const list = [];
+  const seen = {};
+  names.forEach((name) => {
     const key = norm(name);
-    const row = await publicProfile(key);
-    row.followers = counts[key] || 0;
-    row.isFollowing = who ? mine.indexOf(key) !== -1 : false;
-    out.push(row);
-  }
-  return out;
+    if (key && !seen[key]) { seen[key] = true; list.push(key); }
+  });
+  if (!list.length) return [];
+
+  const found = await query(
+    `SELECT n.username AS user,
+            COALESCE(p.display_name, '') AS "displayName",
+            COALESCE(p.bio, '') AS bio,
+            COALESCE(u.is_verified, false) AS verified,
+            COALESCE(u.is_admin, false) AS admin,
+            (SELECT count(*)::int FROM follows f WHERE f.target = n.username) AS followers
+     FROM unnest($1::text[]) AS n(username)
+     LEFT JOIN profiles p ON p.username = n.username
+     LEFT JOIN users u ON u.username = n.username`,
+    [list]
+  );
+
+  const mine = who ? await following(who) : [];
+  const byUser = {};
+  found.rows.forEach((row) => { byUser[row.user] = row; });
+
+  return list.map((key) => {
+    const row = byUser[key] || {};
+    return {
+      user: key,
+      displayName: row.displayName || key,
+      bio: row.bio || '',
+      verified: Boolean(row.verified),
+      admin: Boolean(row.admin),
+      followers: Number(row.followers) || 0,
+      isFollowing: who ? mine.indexOf(key) !== -1 : false
+    };
+  });
 }
 
 async function notify(target, payload) {
@@ -203,8 +245,15 @@ module.exports = async (req, res) => {
       Object.keys(storyMap).forEach((name) => names.add(name));
 
       const profiles = {};
-      for (const name of names) {
-        if (name) profiles[norm(name)] = await displayName(name);
+      const list = Array.from(names).filter(Boolean).map(norm);
+      if (list.length) {
+        const rows = await query(
+          `SELECT n.username AS username, COALESCE(p.display_name, '') AS display_name
+           FROM unnest($1::text[]) AS n(username)
+           LEFT JOIN profiles p ON p.username = n.username`,
+          [list]
+        );
+        rows.rows.forEach((row) => { profiles[row.username] = row.display_name || row.username; });
       }
 
       return res.status(200).json({
@@ -249,16 +298,44 @@ module.exports = async (req, res) => {
     if (action === 'users') {
       const term = norm(q.q);
       const current = norm(q.current);
-      let list = await knownUsers();
-      if (current) list = list.filter((name) => name !== current);
-      const rows = await people(list, current);
-      let filtered = rows;
-      if (term) {
-        filtered = rows.filter((row) =>
-          row.user.includes(term) || String(row.displayName).toLowerCase().includes(term));
-      }
-      filtered.sort((a, b) => b.followers - a.followers || a.user.localeCompare(b.user));
-      return res.status(200).json({ users: filtered.slice(0, 30) });
+      const found = await query(
+        `SELECT u.username AS user,
+                COALESCE(p.display_name, '') AS "displayName",
+                COALESCE(p.bio, '') AS bio,
+                u.is_verified AS verified,
+                u.is_admin AS admin,
+                COALESCE(fc.n, 0)::int AS followers,
+                EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower = $2 AND f2.target = u.username) AS "isFollowing"
+         FROM users u
+         LEFT JOIN profiles p ON p.username = u.username
+         LEFT JOIN (SELECT target, count(*)::int AS n FROM follows GROUP BY target) fc ON fc.target = u.username
+         WHERE ($2 = '' OR u.username <> $2)
+           AND ($1 = '' OR u.username ILIKE '%' || $1 || '%' OR p.display_name ILIKE '%' || $1 || '%')
+         ORDER BY followers DESC, u.username ASC
+         LIMIT 30`,
+        [term, current]
+      );
+      return res.status(200).json({
+        users: found.rows.map((row) => ({
+          user: row.user,
+          displayName: row.displayName || row.user,
+          bio: row.bio || '',
+          verified: Boolean(row.verified),
+          admin: Boolean(row.admin),
+          followers: Number(row.followers) || 0,
+          isFollowing: Boolean(row.isFollowing)
+        }))
+      });
+    }
+
+    if (action === 'badges') {
+      const found = await query(
+        'SELECT username, is_admin, is_verified FROM users WHERE is_admin OR is_verified'
+      );
+      return res.status(200).json({
+        verified: found.rows.filter((row) => row.is_verified).map((row) => row.username),
+        admins: found.rows.filter((row) => row.is_admin).map((row) => row.username)
+      });
     }
 
     if (action === 'saved') {

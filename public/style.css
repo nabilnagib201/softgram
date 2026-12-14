@@ -259,6 +259,11 @@ textarea.input { min-height: 74px; resize: none; line-height: 1.5; }
 .badge-ver { display: inline-flex; align-items: center; vertical-align: -2px; }
 .badge-ver .ico-svg { width: 13px; height: 13px; color: var(--accent); }
 .badge-ver.gold .ico-svg { color: var(--orange); }
+.admin-chip {
+  display: inline-block; margin-inline-start: 4px; padding: 1px 7px;
+  border-radius: 999px; background: var(--orange); color: #fff;
+  font-size: 10px; font-weight: 700; vertical-align: 2px;
+}
 
 /* ---------------- stories ---------------- */
 .stories {

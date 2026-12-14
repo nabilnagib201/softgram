@@ -314,15 +314,32 @@ class ReactionSystem {
 
 /* 13) شارات التوثيق */
 class VerificationSystem {
-  constructor() {
-    this.verifiedUsers = { admin: 'gold', nabil: 'blue', developer: 'blue' };
+  list(kind) {
+    const source = (SGX.badges && SGX.badges[kind]) || [];
+    return source.map((name) => String(name).toLowerCase());
   }
-  isVerified(username) { return this.verifiedUsers[username] || null; }
+  isAdmin(username) {
+    const key = String(username || '').toLowerCase();
+    return !!key && this.list('admins').indexOf(key) !== -1;
+  }
+  isVerified(username) {
+    const key = String(username || '').toLowerCase();
+    if (!key) return null;
+    if (this.isAdmin(key)) return 'gold';
+    if (this.list('verified').indexOf(key) !== -1) return 'blue';
+    return null;
+  }
   getBadgeHtml(username) {
-    const type = this.isVerified(username);
-    if (type === 'gold') return '<span class="badge-ver gold" title="حساب المطوّر">' + SGX.icon('crown') + '</span>';
-    if (type === 'blue') return '<span class="badge-ver" title="حساب موثق">' + SGX.icon('verified') + '</span>';
-    return '';
+    const key = String(username || '').toLowerCase();
+    if (!key) return '';
+    const out = [];
+    if (this.isAdmin(key)) {
+      out.push('<span class="badge-ver gold" title="أدمن">' + SGX.icon('crown') + '</span>');
+    }
+    if (this.list('verified').indexOf(key) !== -1) {
+      out.push('<span class="badge-ver" title="حساب موثق">' + SGX.icon('verified') + '</span>');
+    }
+    return out.join('');
   }
 }
 

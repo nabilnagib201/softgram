@@ -8,7 +8,7 @@
 const { Pool } = require('pg');
 const crypto = require('crypto');
 
-const DEFAULT_USERS = ['admin', 'nabil'];
+const DEFAULT_USERS = [];
 const MAX_POSTS = 300;
 const MAX_MESSAGES = 500;
 const MAX_NOTIFICATIONS = 80;
@@ -91,6 +91,16 @@ CREATE TABLE IF NOT EXISTS users (
   pass_hash text NOT NULL,
   joined timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_verified boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS users_admin_idx ON users (is_admin) WHERE is_admin;
+
+CREATE TABLE IF NOT EXISTS meta (
+  key text PRIMARY KEY,
+  value text NOT NULL DEFAULT ''
+);
+INSERT INTO meta (key, value) VALUES ('last_activity', '2000-01-01T00:00:00Z')
+  ON CONFLICT (key) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS profiles (
   username text PRIMARY KEY,
@@ -170,68 +180,11 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS messages_created_idx ON messages (created_at);
 `;
 
-const SEED_POSTS = [
-  {
-    id: 'post_3',
-    user: 'nabil',
-    src: 'https://images.unsplash.com/photo-1516116216624-53e697fedbea?w=900&q=80',
-    caption: 'أول تجربة ليا في تصميم واجهات 🎨 #تصميم',
-    likes: ['admin'],
-    comments: [{ user: 'admin', text: 'شغل نظيف جدًا 👏', timestamp: '2026-07-04T19:02:00.000Z' }],
-    timestamp: '2026-07-04T18:45:00.000Z'
-  },
-  {
-    id: 'post_2',
-    user: 'admin',
-    src: 'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=900&q=80',
-    caption: 'أسبوع كامل كود بدون أعطال 😌 #برمجة',
-    likes: ['nabil'],
-    comments: [],
-    timestamp: '2026-07-04T18:38:00.000Z'
-  },
-  {
-    id: 'post_1',
-    user: 'admin',
-    src: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=900&q=80',
-    caption: 'التصميم الجديد الفخم لـ SoftWeb 🌟',
-    likes: [],
-    comments: [{ user: 'nabil', text: 'استايل رائع جدًا!', timestamp: '2026-07-04T18:30:15.000Z' }],
-    timestamp: '2026-07-04T18:30:15.000Z'
-  }
-];
-
+/* مفيش حسابات أو منشورات افتراضية: الحسابات بتتزرع مرة واحدة بسكربت
+   التهيئة، والنشاط الخفيف بييجي من api/_bots.js. عشان كده مسح
+   المستخدمين مايرجعهمش تاني مع أول تشغيل. */
 async function seed() {
-  const users = await query('SELECT count(*)::int AS n FROM users');
-  if (users.rows[0].n === 0) {
-    for (const name of DEFAULT_USERS) {
-      await query(
-        'INSERT INTO users (username, pass_hash) VALUES ($1, $2) ON CONFLICT (username) DO NOTHING',
-        [name, hashPassword('123')]
-      );
-    }
-  }
-
-  const posts = await query('SELECT count(*)::int AS n FROM posts');
-  if (posts.rows[0].n === 0) {
-    for (const post of SEED_POSTS) {
-      await query(
-        'INSERT INTO posts (id, username, src, caption, created_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING',
-        [post.id, post.user, post.src, post.caption, post.timestamp]
-      );
-      for (const liker of post.likes) {
-        await query(
-          'INSERT INTO post_likes (post_id, username, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-          [post.id, liker, post.timestamp]
-        );
-      }
-      for (const comment of post.comments) {
-        await query(
-          'INSERT INTO post_comments (post_id, username, body, created_at) VALUES ($1, $2, $3, $4)',
-          [post.id, comment.user, comment.text, comment.timestamp]
-        );
-      }
-    }
-  }
+  return true;
 }
 
 let ready = null;
