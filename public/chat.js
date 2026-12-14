@@ -71,7 +71,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('chat-form').addEventListener('submit', send);
     load(true);
-    timer = setInterval(() => { if (!document.hidden) load(false); }, 5000);
+    timer = setInterval(() => { if (!document.hidden) load(false); }, 8000);
     window.addEventListener('pagehide', () => clearInterval(timer));
 
     const input = document.getElementById('chat-input');

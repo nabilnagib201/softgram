@@ -1,5 +1,5 @@
 /* SoftWeb service worker — بيخلي التطبيق يفتح بسرعة وبدون نت */
-const CACHE = 'softweb-v4';
+const CACHE = 'softweb-v5';
 const SHELL = [
   './',
   'index.html',

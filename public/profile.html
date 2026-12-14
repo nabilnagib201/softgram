@@ -13,6 +13,20 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="style.css">
   <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');document.documentElement.style.setProperty('--scale', localStorage.getItem('sg_scale') || 1);</script>
+  <script>
+  /* تنضيف كاش النسخة القديمة + تحديث الـ service worker فورًا */
+  (function () {
+    if (!('serviceWorker' in navigator) || !window.caches) return;
+    var CURRENT = 'softweb-v5';
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.map(function (k) { return k === CURRENT ? null : caches.delete(k); }));
+    }).then(function () {
+      return navigator.serviceWorker.getRegistration();
+    }).then(function (reg) {
+      if (reg && reg.update) return reg.update();
+    }).catch(function () {});
+  })();
+  </script>
 </head>
 <body>
 

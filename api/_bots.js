@@ -402,11 +402,20 @@ function backdate(minutesAgo) {
 
 /* ---------------- أجزاء النشاط ---------------- */
 
+/* المنشور الجديد لازم يبقى أحدث من آخر منشور، وإلا هيختفي تحت القديم */
+async function freshTimestamp() {
+  const rows = await query('SELECT max(created_at) AS ts FROM posts');
+  const latest = rows.rows[0] && rows.rows[0].ts ? new Date(rows.rows[0].ts).getTime() : 0;
+  const minutesSince = Math.floor((Date.now() - latest) / 60000);
+  const window = Math.max(0, Math.min(45, minutesSince - 1));
+  return new Date(Date.now() - between(0, window) * 60000);
+}
+
 async function addPost(person, avoid) {
   const id = newId('p');
   const withPhoto = chance(0.42);
   const caption = buildCaption(person, avoid);
-  const createdAt = backdate(between(2, 50));
+  const createdAt = await freshTimestamp();
   const inserted = await query(
     `INSERT INTO posts (id, username, src, caption, created_at)
      VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
@@ -428,17 +437,18 @@ async function addPost(person, avoid) {
   const comments = chance(0.75) ? between(1, 3) : 0;
   if (comments) {
     const commenters = await randomUsers(comments);
-    let offset = between(0, 8);
+    let minutes = between(0, 3);
     for (const commenter of commenters) {
       if (!commenter || commenter === person.username) continue;
       const who = persona(commenter);
       const asked = chance(0.25);
+      const when = new Date(Math.min(Date.now() - 20000, createdAt.getTime() + minutes * 60000));
       await query(
         `INSERT INTO post_comments (post_id, username, body, created_at)
          VALUES ($1, $2, $3, $4)`,
-        [id, commenter, buildComment(who, asked), backdate(Math.max(0, 40 - offset)) ]
+        [id, commenter, buildComment(who, asked), when]
       );
-      offset += between(1, 6);
+      minutes += between(1, 4);
     }
     /* صاحب المنشور بيرد على أول واحد أحيانًا */
     if (chance(0.45)) {
@@ -517,6 +527,22 @@ async function touchAdminPost(admin) {
        SELECT id FROM notifications WHERE username = $1 ORDER BY created_at DESC, id DESC OFFSET 80
      )`,
     [admin]
+  );
+}
+
+/* كل فترة حد جديد يتابع صاحب الموقع، ويوصله إشعار */
+async function followAdmin(admin) {
+  const [fan] = await randomUsers(1);
+  if (!fan) return;
+  const added = await query(
+    'INSERT INTO follows (follower, target) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING follower',
+    [fan, admin]
+  );
+  if (!added.rowCount) return;
+  await query(
+    `INSERT INTO notifications (id, username, from_user, type, body)
+     VALUES ($1, $2, $3, 'follow', $4)`,
+    [newId('n_'), admin, fan, (await displayNameOf(fan)) + ' بدأ يتابعك']
   );
 }
 
@@ -624,6 +650,7 @@ async function spawnActivity() {
     if (chance(0.45)) await touchExistingPost();
     if (admin && chance(0.3)) await touchAdminPost(admin);
     if (chance(0.4)) await addFollows(between(1, 3));
+    if (admin && chance(0.22)) await followAdmin(admin);
     if (chance(0.5 * weight + 0.15)) await roomChat(admin);
     if (chance(0.3)) await addStory();
 
