@@ -22,9 +22,6 @@ function call(handler, method, query, body, headers) {
   const auth = require('/workspace/softgram/api/auth.js');
   const log = (label, r) => console.log(label, r.code, JSON.stringify(r.body).slice(0, 300));
 
-  log('login admin', await call(auth, 'POST', { action: 'login' }, { username: 'admin', password: '123' }));
-  log('login nabil', await call(auth, 'POST', { action: 'login' }, { username: 'nabil', password: '123' }));
-
   log('bootstrap nabil', await call(social, 'GET', { action: 'bootstrap', user: 'nabil' }));
   log('edit profile', await call(social, 'POST', { action: 'profile' }, { current: 'nabil', displayName: 'نبيل', bio: 'بكتب كود' }));
   log('follow admin', await call(social, 'POST', { action: 'follow' }, { current: 'nabil', target: 'admin' }));
