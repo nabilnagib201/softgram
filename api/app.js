@@ -10,6 +10,7 @@ const auth = require('./auth');
 const posts = require('./posts');
 const messages = require('./messages');
 const social = require('./social');
+const avatar = require('./avatar');
 
 const ROUTES = {
   '/api/auth': auth,
@@ -19,7 +20,9 @@ const ROUTES = {
   '/api/messages': messages,
   '/api/messages.js': messages,
   '/api/social': social,
-  '/api/social.js': social
+  '/api/social.js': social,
+  '/api/avatar': avatar,
+  '/api/avatar.js': avatar
 };
 
 module.exports = async (req, res) => {

@@ -18,6 +18,7 @@ const {
 const { requireUser, ensureSame } = require('./_auth');
 
 const MAX_BIO = 160;
+const MAX_AVATAR_CHARS = 200000; // ~150 كيلو بعد فك الترميز (المتصفح بيصغّرها قبل الرفع)
 const MAX_DISPLAY = 32;
 const MAX_STORY_CHARS = 900000; // ~650 كيلو بعد فك الترميز
 const MAX_STORIES_PER_USER = 10;
@@ -26,9 +27,13 @@ const MAX_STORIES_PER_USER = 10;
 
 async function profileRow(user) {
   const key = norm(user);
-  const found = await query('SELECT display_name, bio FROM profiles WHERE username = $1', [key]);
+  const found = await query('SELECT display_name, bio, avatar_v FROM profiles WHERE username = $1', [key]);
   const row = found.rows[0];
-  return { display_name: (row && row.display_name) || '', bio: (row && row.bio) || '' };
+  return {
+    display_name: (row && row.display_name) || '',
+    bio: (row && row.bio) || '',
+    avatar_v: (row && row.avatar_v) || ''
+  };
 }
 
 async function displayName(user) {
@@ -41,6 +46,7 @@ async function publicProfile(user) {
   const found = await query(
     `SELECT COALESCE(p.display_name, '') AS display_name,
             COALESCE(p.bio, '') AS bio,
+            COALESCE(p.avatar_v, '') AS avatar_v,
             COALESCE(u.is_verified, false) AS verified,
             COALESCE(u.is_admin, false) AS admin
      FROM (SELECT $1::text AS username) AS x
@@ -53,6 +59,7 @@ async function publicProfile(user) {
     user: key,
     displayName: row.display_name || key,
     bio: row.bio || '',
+    avatarV: row.avatar_v || '',
     verified: Boolean(row.verified),
     admin: Boolean(row.admin)
   };
@@ -149,6 +156,7 @@ async function people(names, current) {
     `SELECT n.username AS user,
             COALESCE(p.display_name, '') AS "displayName",
             COALESCE(p.bio, '') AS bio,
+            COALESCE(p.avatar_v, '') AS "avatarV",
             COALESCE(u.is_verified, false) AS verified,
             COALESCE(u.is_admin, false) AS admin,
             (SELECT count(*)::int FROM follows f WHERE f.target = n.username) AS followers
@@ -168,6 +176,7 @@ async function people(names, current) {
       user: key,
       displayName: row.displayName || key,
       bio: row.bio || '',
+      avatarV: row.avatarV || '',
       verified: Boolean(row.verified),
       admin: Boolean(row.admin),
       followers: Number(row.followers) || 0,
@@ -253,15 +262,20 @@ module.exports = async (req, res) => {
       Object.keys(storyMap).forEach((name) => names.add(name));
 
       const profiles = {};
+      const avatars = {};
       const list = Array.from(names).filter(Boolean).map(norm);
       if (list.length) {
         const rows = await query(
-          `SELECT n.username AS username, COALESCE(p.display_name, '') AS display_name
+          `SELECT n.username AS username, COALESCE(p.display_name, '') AS display_name,
+                  COALESCE(p.avatar_v, '') AS avatar_v
            FROM unnest($1::text[]) AS n(username)
            LEFT JOIN profiles p ON p.username = n.username`,
           [list]
         );
-        rows.rows.forEach((row) => { profiles[row.username] = row.display_name || row.username; });
+        rows.rows.forEach((row) => {
+          profiles[row.username] = row.display_name || row.username;
+          if (row.avatar_v) avatars[row.username] = row.avatar_v;
+        });
       }
 
       return res.status(200).json({
@@ -272,7 +286,8 @@ module.exports = async (req, res) => {
         notifications: notes,
         unread: notes.filter((note) => !note.read).length,
         stories: storyMap,
-        profiles: profiles
+        profiles: profiles,
+        avatars: avatars
       });
     }
 
@@ -310,6 +325,7 @@ module.exports = async (req, res) => {
         `SELECT u.username AS user,
                 COALESCE(p.display_name, '') AS "displayName",
                 COALESCE(p.bio, '') AS bio,
+                COALESCE(p.avatar_v, '') AS "avatarV",
                 u.is_verified AS verified,
                 u.is_admin AS admin,
                 COALESCE(fc.n, 0)::int AS followers,
@@ -328,6 +344,7 @@ module.exports = async (req, res) => {
           user: row.user,
           displayName: row.displayName || row.user,
           bio: row.bio || '',
+          avatarV: row.avatarV || '',
           verified: Boolean(row.verified),
           admin: Boolean(row.admin),
           followers: Number(row.followers) || 0,
@@ -407,6 +424,39 @@ module.exports = async (req, res) => {
       [current, display, bio]
     );
     return res.status(200).json({ success: true, profile: await publicProfile(current) });
+  }
+
+  if (action === 'avatar') {
+    if (!current) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
+
+    /* شيل الصورة */
+    if (data.remove) {
+      await query(
+        `INSERT INTO profiles (username, avatar, avatar_v, updated_at)
+         VALUES ($1, '', '', now())
+         ON CONFLICT (username) DO UPDATE SET avatar = '', avatar_v = '', updated_at = now()`,
+        [current]
+      );
+      return res.status(200).json({ success: true, avatarV: '' });
+    }
+
+    const image = typeof data.image === 'string' ? data.image : '';
+    if (!/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i.test(image)) {
+      return res.status(400).json({ error: 'الملف لازم يكون صورة (JPG أو PNG)' });
+    }
+    if (image.length > MAX_AVATAR_CHARS) {
+      return res.status(413).json({ error: 'الصورة كبيرة، جرّب صورة أصغر' });
+    }
+
+    const version = String(Date.now());
+    await query(
+      `INSERT INTO profiles (username, avatar, avatar_v, updated_at)
+       VALUES ($1, $2, $3, now())
+       ON CONFLICT (username) DO UPDATE
+         SET avatar = EXCLUDED.avatar, avatar_v = EXCLUDED.avatar_v, updated_at = now()`,
+      [current, image, version]
+    );
+    return res.status(200).json({ success: true, avatarV: version });
   }
 
   if (action === 'save') {

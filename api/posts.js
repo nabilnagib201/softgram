@@ -20,6 +20,7 @@ const BASE_FIELDS = `
   COALESCE(pr.display_name, '') AS "displayName",
   COALESCE(us.is_verified, false) AS verified,
   COALESCE(us.is_admin, false) AS admin,
+  COALESCE(pr.avatar_v, '') AS "avatarV",
   p.src,
   p.caption,
   p.shares_count AS "sharesCount",
@@ -30,7 +31,8 @@ const BASE_FIELDS = `
 
 function commentsJson(limit) {
   const inner = `
-    SELECT c.username, COALESCE(cp.display_name, '') AS display_name, c.body, c.created_at, c.id
+    SELECT c.username, COALESCE(cp.display_name, '') AS display_name,
+           COALESCE(cp.avatar_v, '') AS avatar_v, c.body, c.created_at, c.id
     FROM post_comments c
     LEFT JOIN profiles cp ON cp.username = c.username
     WHERE c.post_id = p.id
@@ -41,6 +43,7 @@ function commentsJson(limit) {
     SELECT json_agg(json_build_object(
       'user', x.username,
       'name', x.display_name,
+      'avatarV', x.avatar_v,
       'text', x.body,
       'timestamp', to_char(x.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
     ) ORDER BY x.created_at, x.id)
@@ -61,6 +64,7 @@ function publicPost(row, withLikes) {
     displayName: row.displayName || '',
     verified: Boolean(row.verified),
     admin: Boolean(row.admin),
+    avatarV: row.avatarV || '',
     src: row.src || '',
     caption: row.caption || '',
     likesCount: Number(row.likesCount) || 0,

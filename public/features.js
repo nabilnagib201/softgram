@@ -36,6 +36,10 @@ const social = (SGX.social = {
       this.data.notifications = data.notifications || [];
       this.data.stories = data.stories || {};
       this.data.profiles = data.profiles || {};
+      /* صور البروفايل المرفوعة: السيرفر بيبعت نسخة صورة كل حساب */
+      const photos = data.avatars || {};
+      Object.keys(photos).forEach((user) => SGX.setPhoto(user, photos[user]));
+      SGX.syncPhotos();
       this.loaded = true;
     } catch (err) {
       this.loaded = true;

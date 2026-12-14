@@ -108,6 +108,10 @@ CREATE TABLE IF NOT EXISTS profiles (
   bio text NOT NULL DEFAULT '',
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+/* صورة البروفايل المرفوعة: بتتخزن كنص صغير (data URL) بعد تصغيرها في المتصفح،
+   والنسخة avatar_v بتتغير مع كل رفع عشان الكاش في المتصفح يتجدد */
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS avatar text NOT NULL DEFAULT '';
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS avatar_v text NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS posts (
   id text PRIMARY KEY,

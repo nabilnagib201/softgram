@@ -17,7 +17,7 @@
   /* تنضيف كاش النسخة القديمة + تحديث الـ service worker فورًا */
   (function () {
     if (!('serviceWorker' in navigator) || !window.caches) return;
-    var CURRENT = 'softweb-v5';
+    var CURRENT = 'softweb-v6';
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (k) { return k === CURRENT ? null : caches.delete(k); }));
     }).then(function () {
@@ -49,7 +49,11 @@
 
   <main class="wrap" id="main">
     <section class="profile-top">
-      <div class="avatar avatar-lg" id="profile-avatar" aria-hidden="true">؟</div>
+      <div class="avatar-wrap">
+        <div class="avatar avatar-lg" id="profile-avatar" aria-hidden="true">؟</div>
+        <button class="avatar-cam hidden" id="avatar-cam" type="button" aria-label="غيّر صورة البروفايل" data-icon="camera" data-icon-size="17"></button>
+      </div>
+      <input type="file" id="avatar-file" accept="image/*" hidden>
       <div class="profile-stats">
         <div class="stat"><b id="stat-posts" class="num">0</b><span>منشور</span></div>
         <button class="stat stat-btn" id="open-followers" type="button"><b id="stat-followers" class="num">0</b><span>متابِع</span></button>
@@ -97,6 +101,15 @@
       </div>
       <div class="modal-body">
         <div class="field">
+          <span>صورة البروفايل</span>
+          <div class="avatar-pick">
+            <div class="avatar" id="edit-avatar" aria-hidden="true">؟</div>
+            <button class="btn btn-ghost" id="pick-avatar" type="button">اختار صورة</button>
+            <button class="btn btn-link" id="remove-avatar" type="button">شيل الصورة</button>
+          </div>
+          <p class="muted">بنصغّر الصورة في المتصفح قبل الرفع، فمابتاخدش مساحة.</p>
+        </div>
+        <div class="field">
           <label for="edit-name">الاسم الظاهر</label>
           <input class="input" id="edit-name" maxlength="32" placeholder="اسمك اللي يظهر للناس">
         </div>
@@ -107,6 +120,11 @@
         <button class="btn btn-primary btn-block" id="save-profile" type="button">حفظ</button>
       </div>
     </div>
+  </div>
+
+  <div class="avatar-lightbox" id="avatar-lightbox" role="dialog" aria-modal="true" aria-label="صورة البروفايل">
+    <button class="icon-btn" id="close-avatar-view" type="button" aria-label="إغلاق" data-icon="close"></button>
+    <img id="avatar-big" alt="" src="">
   </div>
 
   <script src="icons.js"></script>
@@ -206,6 +224,76 @@
         else renderPosts(name);
       }
 
+      /* ---------- صورة البروفايل ---------- */
+      function loadImageFile(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+          img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('الصورة دي مش مقروءة، جرّب غيرها')); };
+          img.src = url;
+        });
+      }
+
+      /* بناخد مربع من نص الصورة ونصغّرها ٣٢٠ بكسل قبل الرفع */
+      async function shrinkPhoto(file) {
+        if (!file) throw new Error('اختار صورة الأول');
+        if (!/^image\//i.test(file.type || '')) throw new Error('اختار ملف صورة');
+        if (file.size > 20 * 1024 * 1024) throw new Error('الصورة كبيرة جدًا، جرّب صورة أصغر');
+        const img = await loadImageFile(file);
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        const side = Math.min(w, h);
+        if (!side) throw new Error('الصورة دي مش مقروءة، جرّب غيرها');
+        const size = 320;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
+        let out = canvas.toDataURL('image/jpeg', 0.82);
+        if (out.length > 120000) out = canvas.toDataURL('image/jpeg', 0.62);
+        return out;
+      }
+
+      function paintProfilePhoto() {
+        const photo = SG.photoUrl(target);
+        const avatar = el('profile-avatar');
+        avatar.style.cursor = photo ? 'zoom-in' : '';
+        if (photo) {
+          /* الصورة بتتفتح بالكيبورد كمان، مش باللمس بس */
+          avatar.removeAttribute('aria-hidden');
+          avatar.setAttribute('role', 'button');
+          avatar.setAttribute('tabindex', '0');
+          avatar.setAttribute('aria-label', 'شوف صورة البروفايل');
+        } else {
+          avatar.setAttribute('aria-hidden', 'true');
+          avatar.removeAttribute('role');
+          avatar.removeAttribute('tabindex');
+          avatar.removeAttribute('aria-label');
+        }
+        const preview = el('edit-avatar');
+        if (preview) {
+          preview.dataset.avatar = target;
+          preview.textContent = SG.initial(el('profile-name').textContent || target);
+        }
+        SG.paintAvatars(document);
+      }
+
+      async function saveAvatar(image, remove) {
+        const payload = { current: SG.user.get() };
+        if (remove) payload.remove = true; else payload.image = image;
+        const data = await SG.api('/api/social?action=avatar', { method: 'POST', body: payload });
+        SG.setPhoto(target, data.avatarV || '');
+        SG.syncPhotos();
+        paintProfilePhoto();
+        return data;
+      }
+
       async function load() {
         if (!target) { SG.requireAuth(); return; }
         await SG.loadBadges();
@@ -232,6 +320,7 @@
           el('profile-avatar').textContent = SG.initial(name);
           document.title = name + ' (@' + target + ') · SoftWeb';
 
+          paintProfilePhoto();
           if (!mine()) renderOtherActions(info);
         } catch (err) {
           SG.toast(err.message, 'error');
@@ -284,7 +373,35 @@
         if (!target) return;
         if (mine()) {
           if (!SG.requireAuth()) return;
+          el('avatar-cam').classList.remove('hidden');
+          el('avatar-cam').addEventListener('click', () => el('avatar-file').click());
+          el('pick-avatar').addEventListener('click', () => el('avatar-file').click());
+          el('avatar-file').addEventListener('change', async (event) => {
+            const file = event.target.files && event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            const cam = el('avatar-cam');
+            cam.disabled = true;
+            try {
+              const image = await shrinkPhoto(file);
+              await saveAvatar(image, false);
+              SG.toast('صورة البروفايل اتغيرت');
+            } catch (err) {
+              SG.toast(err.message || 'مش قادر أرفع الصورة', 'error');
+            } finally {
+              cam.disabled = false;
+            }
+          });
+          el('remove-avatar').addEventListener('click', async () => {
+            try {
+              await saveAvatar('', true);
+              SG.toast('شلنا الصورة، رجعنا للون حسابك');
+            } catch (err) {
+              SG.toast(err.message, 'error');
+            }
+          });
           el('edit-btn').addEventListener('click', () => {
+            paintProfilePhoto();
             el('edit-name').value = SG.social.data.profile.displayName || '';
             el('edit-bio').value = SG.social.data.profile.bio || '';
             SG.openModal(el('edit-modal'), el('edit-btn'));
@@ -329,6 +446,25 @@
           const savedTab = document.querySelector('.profile-tabs .tab[data-tab="saved"]');
           if (savedTab) savedTab.remove();
         }
+
+        const openAvatar = () => {
+          const photo = SG.photoUrl(target);
+          if (!photo) return;
+          el('avatar-big').src = photo;
+          el('avatar-big').alt = 'صورة ' + (el('profile-name').textContent || target);
+          SG.openModal(el('avatar-lightbox'), el('profile-avatar'));
+        };
+        el('profile-avatar').addEventListener('click', openAvatar);
+        el('profile-avatar').addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openAvatar();
+          }
+        });
+        el('close-avatar-view').addEventListener('click', () => SG.closeModal(el('avatar-lightbox')));
+        el('avatar-lightbox').addEventListener('click', (event) => {
+          if (event.target === el('avatar-lightbox')) SG.closeModal(el('avatar-lightbox'));
+        });
 
         SG.qsa('.profile-tabs .tab').forEach((tab) => {
           tab.addEventListener('click', () => switchTab(tab.dataset.tab));

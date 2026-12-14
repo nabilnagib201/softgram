@@ -291,6 +291,32 @@ svg { display: block; }
 .avatar-lg { width: 92px; height: 92px; font-size: 2rem; border-radius: 28px; }
 .avatar-md { width: 48px; height: 48px; font-size: 1.1rem; border-radius: 16px; }
 .avatar-sm { width: 30px; height: 30px; font-size: 0.75rem; border-radius: 10px; }
+/* صورة بروفايل مرفوعة: بتملا الشكل، والحرف بيفضل مخفي وراها */
+.avatar.has-photo, .tab-avatar.has-photo { color: transparent; }
+.avatar.has-photo { background-size: cover; background-position: center; box-shadow: none; }
+.avatar-wrap { position: relative; flex: 0 0 auto; }
+.avatar-cam {
+  position: absolute; inset-inline-end: -6px; bottom: -6px;
+  width: 34px; height: 34px; border-radius: 12px;
+  display: grid; place-items: center;
+  background: var(--brand); color: #fff;
+  border: 3px solid var(--card); box-shadow: var(--shadow-1);
+}
+.avatar-cam:hover { filter: brightness(1.05); }
+.avatar-pick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.avatar-pick .avatar { width: 64px; height: 64px; font-size: 1.35rem; border-radius: 20px; }
+.avatar-lightbox {
+  position: fixed; inset: 0; z-index: 220;
+  background: rgba(11, 10, 7, 0.9);
+  display: none; place-items: center; padding: 24px;
+}
+.avatar-lightbox.open { display: grid; }
+.avatar-lightbox img {
+  max-width: min(92vw, 520px); max-height: 80vh;
+  border-radius: 26px; box-shadow: var(--shadow-2);
+}
+.avatar-lightbox .icon-btn { position: absolute; top: 14px; inset-inline-end: 14px; color: #fff; background: rgba(255,255,255,0.14); }
+
 .avatar .presence {
   position: absolute; bottom: -2px; inset-inline-start: -2px;
   width: 12px; height: 12px; border-radius: 50%;

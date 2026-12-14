@@ -17,7 +17,7 @@
   /* تنضيف كاش النسخة القديمة + تحديث الـ service worker فورًا */
   (function () {
     if (!('serviceWorker' in navigator) || !window.caches) return;
-    var CURRENT = 'softweb-v5';
+    var CURRENT = 'softweb-v6';
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (k) { return k === CURRENT ? null : caches.delete(k); }));
     }).then(function () {

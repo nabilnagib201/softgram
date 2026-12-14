@@ -63,18 +63,93 @@
     return 'hsl(' + hash + ' 44% 52%)';
   };
 
+  /* ---------- صورة بروفايل مرفوعة ---------- */
+  /* السيرفر بيقول لنا نسخة صورة كل حساب (avatarV)، وإحنا بنجيب الصورة
+     من /api/avatar اللي المتصفح بيعملها كاش سنة كاملة. */
+  SG.photos = {};
+  let photosChanged = false;
+
+  SG.setPhoto = (user, version) => {
+    const key = String(user == null ? '' : user).trim().toLowerCase();
+    if (!key) return;
+    const next = String(version == null ? '' : version);
+    const before = SG.photos[key] || '';
+    if (before === next) return;
+    if (next) SG.photos[key] = next;
+    else delete SG.photos[key];
+    photosChanged = true;
+  };
+
+  SG.photoUrl = (user) => {
+    const key = String(user == null ? '' : user).trim().toLowerCase();
+    const version = SG.photos[key];
+    if (!key || !version) return '';
+    return '/api/avatar?u=' + encodeURIComponent(key) + '&v=' + encodeURIComponent(version);
+  };
+
+  /* بيلقط نسخة الصورة من أي رد فيه { user, avatarV } */
+  SG.collectAvatars = (data, depth) => {
+    const level = depth || 0;
+    if (!data || typeof data !== 'object' || level > 4) return;
+    if (Array.isArray(data)) {
+      data.forEach((item) => SG.collectAvatars(item, level + 1));
+      return;
+    }
+    if (typeof data.avatarV === 'string') {
+      const owner = data.user || data.username || data.from || '';
+      if (owner) SG.setPhoto(owner, data.avatarV);
+    }
+    Object.keys(data).forEach((key) => SG.collectAvatars(data[key], level + 1));
+  };
+
+  SG.syncPhotos = () => {
+    if (!photosChanged) return;
+    photosChanged = false;
+    SG.paintAvatars(document);
+  };
+
+  SG.applyPhoto = (el, user) => {
+    const url = SG.photoUrl(user);
+    if (url) {
+      if (el.dataset.photo !== url) {
+        el.style.backgroundImage = 'url("' + url + '")';
+        el.style.backgroundSize = 'cover';
+        el.style.backgroundPosition = 'center';
+        el.style.backgroundRepeat = 'no-repeat';
+        el.style.color = 'transparent';
+        el.classList.add('has-photo');
+        el.dataset.photo = url;
+      }
+      return;
+    }
+    if (el.dataset.photo) {
+      el.style.backgroundImage = '';
+      el.style.backgroundSize = '';
+      el.style.backgroundPosition = '';
+      el.style.backgroundRepeat = '';
+      el.style.color = '#fff';
+      el.classList.remove('has-photo');
+      delete el.dataset.photo;
+    }
+  };
+
   SG.paintAvatars = (root) => {
     SG.qsa('.avatar', root || document).forEach((el) => {
       const name = el.dataset.avatar || el.textContent || '؟';
       if (el.dataset.gradName !== name) {
         el.style.background = SG.avatarGradient(name);
-        el.style.color = '#fff';
+        el.style.color = el.classList.contains('has-photo') ? 'transparent' : '#fff';
         el.dataset.gradName = name;
       }
+      if (el.dataset.avatar) SG.applyPhoto(el, el.dataset.avatar);
       if (el.dataset.presence === '1' && !el.querySelector('.presence') && SG.presence(name)) {
         el.insertAdjacentHTML('beforeend', '<span class="presence" aria-hidden="true"></span>');
         el.dataset.hasPresence = '1';
       }
+    });
+    /* صورة حسابك في الشريط السفلي */
+    SG.qsa('[data-me-avatar]', root || document).forEach((el) => {
+      if (el.dataset.avatar) SG.applyPhoto(el, el.dataset.avatar);
     });
   };
 
@@ -124,6 +199,7 @@
     const res = await fetch(path, opts);
     let data = null;
     try { data = await res.json(); } catch (e) { /* ممكن يكون فاضي */ }
+    if (data && typeof data === 'object') { SG.collectAvatars(data); SG.syncPhotos(); }
     if (res.status === 401) {
       SG.token.set('');
       SG.user.set('');
@@ -392,7 +468,7 @@
   };
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    const open = SG.qs('.modal.open, .story-viewer.open');
+    const open = SG.qs('.modal.open, .story-viewer.open, .avatar-lightbox.open');
     if (open) {
       open.classList.remove('open');
       document.body.style.overflow = '';

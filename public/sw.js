@@ -1,5 +1,5 @@
 /* SoftWeb service worker — بيخلي التطبيق يفتح بسرعة وبدون نت */
-const CACHE = 'softweb-v5';
+const CACHE = 'softweb-v6';
 const SHELL = [
   './',
   'index.html',
@@ -58,17 +58,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // ملفات ثابتة: من الكاش فورًا مع تحديث في الخلفية
+  // ملفات ثابتة: الشبكة الأول (عشان أي تحديث يوصل من أول تحميل)
+  // ولو مفيش نت نرجع النسخة المحفوظة
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
-          return response;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(request)
+      .then((response) => {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+        return response;
+      })
+      .catch(() => caches.match(request).then((cached) => cached || caches.match('index.html')))
   );
 });

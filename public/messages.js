@@ -65,7 +65,10 @@
     const thread = box();
     thread.classList.add('thread-open');
     document.getElementById('thread-title').textContent = SG.name(other);
-    document.getElementById('thread-avatar').textContent = SG.initial(other);
+    const threadAvatar = document.getElementById('thread-avatar');
+    threadAvatar.dataset.avatar = other;
+    threadAvatar.textContent = SG.initial(other);
+    SG.paintAvatars(threadAvatar);
     renderConversations();
     renderThread(directMessages.getConversation(other));
 
