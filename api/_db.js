@@ -233,6 +233,16 @@ CREATE INDEX IF NOT EXISTS follows_follower_idx ON follows (follower, created_at
 CREATE INDEX IF NOT EXISTS messages_to_created_idx ON messages (to_user, created_at DESC);
 CREATE INDEX IF NOT EXISTS stories_created_idx ON stories (created_at DESC);
 CREATE INDEX IF NOT EXISTS notifications_user_created_idx ON notifications (username, created_at DESC);
+
+/* محاولات الدخول: محفوظة في الداتابيز مش في ذاكرة الدالة، عشان
+   السيرفر بيعيد التشغيل وكل نسخة ليها ذاكرة لوحدها */
+CREATE TABLE IF NOT EXISTS login_attempts (
+  key text PRIMARY KEY,
+  fails integer NOT NULL DEFAULT 0,
+  first_at timestamptz NOT NULL DEFAULT now(),
+  blocked_until timestamptz
+);
+CREATE INDEX IF NOT EXISTS login_attempts_first_idx ON login_attempts (first_at);
 `;
 
 /* مفيش حسابات أو منشورات افتراضية: الحسابات بتتزرع مرة واحدة بسكربت
