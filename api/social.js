@@ -4,7 +4,7 @@
 // البيانات في ذاكرة السيرفر (مؤقتة) زي باقي الـ API.
 // ============================================================
 
-const { db, norm, profile, displayName, notify } = require('./_db');
+const { db, norm, profile, displayName, notify, DEFAULT_USERS } = require('./_db');
 
 const MAX_BIO = 160;
 const MAX_DISPLAY = 32;
@@ -89,7 +89,7 @@ function people(names, current) {
 
 function knownUsers() {
   const store = db();
-  const all = new Set(Object.keys(store.profiles));
+  const all = new Set(DEFAULT_USERS.concat(Object.keys(store.profiles)));
   (global.postsDatabase || []).forEach((post) => { if (post.user) all.add(norm(post.user)); });
   (global.usersDatabase || []).forEach((user) => { if (user.username) all.add(norm(user.username)); });
   Object.keys(store.follows).forEach((name) => {
@@ -245,6 +245,25 @@ module.exports = async (req, res) => {
     all[current].push(story);
     if (all[current].length > 10) all[current] = all[current].slice(-10);
     return res.status(200).json({ success: true, story: story, stories: activeStories() });
+  }
+
+  if (action === 'notify') {
+    if (!current) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
+    const target = norm(data.target);
+    const type = String(data.type || '');
+    if (!target || ['like', 'comment', 'follow'].indexOf(type) === -1) {
+      return res.status(400).json({ error: 'بيانات ناقصة' });
+    }
+    const preview = text(data.preview, 80);
+    const lines = {
+      like: '@' + current + ' أعجب بمنشورك',
+      comment: '@' + current + ' علّق' + (preview ? ': ' + preview : ' على منشورك'),
+      follow: '@' + current + ' بدأ يتابعك'
+    };
+    const item = notify(target, {
+      from: current, type: type, text: lines[type], postId: text(data.postId, 60)
+    });
+    return res.status(200).json({ success: true, notification: item });
   }
 
   if (action === 'read') {

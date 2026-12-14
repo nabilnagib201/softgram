@@ -40,9 +40,11 @@
     </div>
 
     <div class="profile-actions" id="profile-actions">
-      <button class="btn btn-gold" id="edit-btn">تعديل البروفايل</button>
-      <button class="btn btn-ghost" id="export-btn">نسخة احتياطية</button>
+      <button class="btn btn-gold grow" id="edit-btn">تعديل البروفايل</button>
       <button class="btn btn-ghost" id="logout-btn">خروج</button>
+    </div>
+    <div class="profile-extra" id="profile-extra">
+      <button class="btn btn-link" id="export-btn">تنزيل نسخة احتياطية من بياناتي</button>
     </div>
 
     <div class="profile-tabs" role="tablist">
@@ -192,7 +194,7 @@
           const name = info.profile.displayName || target;
           el('profile-name').textContent = name;
           el('profile-username').textContent = '@' + target;
-          el('profile-bio-text').textContent = info.profile.bio || (mine() ? 'ضيف بايو من "تعديل البروفايل".' : 'مفيش بايو.');
+          el('profile-bio-text').textContent = info.profile.bio || (mine() ? 'اضغط تعديل البروفايل واكتب بايو عنك.' : 'مفيش بايو.');
           el('stat-followers').textContent = info.followersCount;
           el('stat-following').textContent = info.followingCount;
           el('profile-avatar').textContent = SG.initial(name);
@@ -282,8 +284,9 @@
           });
         } else {
           el('edit-btn').remove();
-          el('export-btn').remove();
           el('logout-btn').remove();
+          const extra = el('profile-extra');
+          if (extra) extra.remove();
           const savedTab = document.querySelector('.profile-tabs .tab[data-tab="saved"]');
           if (savedTab) savedTab.remove();
         }

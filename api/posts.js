@@ -4,8 +4,6 @@
 // لما السيرفر يعيد التشغيل) — محتاجة قاعدة بيانات للحفظ الدائم.
 // ============================================================
 
-const { notify } = require('./_db');
-
 const MAX_IMAGE_CHARS = 3800000; // ~2.8 ميجا بعد فك الترميز
 const MAX_POSTS = 300;
 const MAX_CAPTION = 500;
@@ -161,14 +159,6 @@ module.exports = async (req, res) => {
     if (!Array.isArray(post.likes)) post.likes = [];
     const at = post.likes.indexOf(currentUser);
     if (at === -1) post.likes.push(currentUser); else post.likes.splice(at, 1);
-    if (at === -1) {
-      notify(post.user, {
-        from: currentUser,
-        type: 'like',
-        text: '@' + currentUser + ' أعجب بمنشورك',
-        postId: post.id
-      });
-    }
     return res.status(200).json({ success: true, likesCount: post.likes.length, isLiked: at === -1 });
   }
 
@@ -179,12 +169,6 @@ module.exports = async (req, res) => {
     if (!comment) return res.status(400).json({ error: 'اكتب التعليق الأول' });
     if (!Array.isArray(post.comments)) post.comments = [];
     post.comments.push({ user: currentUser, text: comment, timestamp: new Date().toISOString() });
-    notify(post.user, {
-      from: currentUser,
-      type: 'comment',
-      text: '@' + currentUser + ' علّق: ' + comment.slice(0, 80),
-      postId: post.id
-    });
     return res.status(200).json({ success: true, comments: post.comments });
   }
 

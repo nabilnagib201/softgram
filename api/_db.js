@@ -5,6 +5,7 @@
 // ============================================================
 
 const MAX_NOTIFICATIONS = 80;
+const DEFAULT_USERS = ['admin', 'nabil'];
 
 function db() {
   if (!global.__softwebDB) {
@@ -58,4 +59,4 @@ function notify(target, payload) {
   return item;
 }
 
-module.exports = { db, norm, profile, displayName, notify, MAX_NOTIFICATIONS };
+module.exports = { db, norm, profile, displayName, notify, MAX_NOTIFICATIONS, DEFAULT_USERS };

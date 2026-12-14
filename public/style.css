@@ -606,6 +606,9 @@ textarea.input { min-height: 74px; resize: none; line-height: 1.5; }
 }
 
 /* ---------------- SoftWeb: إضافات ---------------- */
+.profile-actions .btn { white-space: nowrap; }
+.profile-extra { padding: 0 16px 12px; display: flex; justify-content: center; }
+.profile-extra .btn { font-size: 12.5px; }
 .profile-stats .stat-btn {
   background: none; border: 0; padding: 0; cursor: pointer;
   color: var(--text); text-align: center;

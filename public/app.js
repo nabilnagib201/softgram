@@ -45,6 +45,7 @@
     article.className = 'post';
     article.id = 'post-' + post.id;
     article.dataset.postId = post.id;
+    article.dataset.user = post.user || '';
 
     article.innerHTML = `
       <header class="post-head">
@@ -118,6 +119,12 @@
           btn.querySelector('.heart').innerHTML = SG.icon(data.isLiked ? 'heart-fill' : 'heart');
           const likesEl = card.querySelector('.post-likes');
           if (likesEl) likesEl.textContent = SG.likesLabel(data.likesCount);
+          if (data.isLiked) {
+            SG.api('/api/social?action=notify', {
+              method: 'POST',
+              body: { current: me(), target: card.dataset.user, type: 'like', postId: postId }
+            }).catch(() => {});
+          }
         } catch (err) { SG.toast(err.message, 'error'); }
         return;
       }
@@ -169,6 +176,10 @@
         if (cc) cc.textContent = data.comments.length;
         input.value = '';
         SG.toast('تم إضافة التعليق');
+        SG.api('/api/social?action=notify', {
+          method: 'POST',
+          body: { current: me(), target: card.dataset.user, type: 'comment', postId: card.dataset.postId, preview: text }
+        }).catch(() => {});
       } catch (err) { SG.toast(err.message, 'error'); }
     });
   }

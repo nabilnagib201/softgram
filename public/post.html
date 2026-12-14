@@ -139,6 +139,11 @@
                 ? (post.likes || []).concat([me()])
                 : (post.likes || []).filter((name) => name !== me());
               render();
+              if (data.isLiked) {
+                SG.api('/api/social?action=notify', {
+                  method: 'POST', body: { current: me(), target: post.user, type: 'like', postId: post.id }
+                }).catch(() => {});
+              }
             } catch (err) { SG.toast(err.message, 'error'); }
             return;
           }
@@ -187,6 +192,9 @@
             input.value = '';
             render();
             SG.toast('تم إضافة التعليق');
+            SG.api('/api/social?action=notify', {
+              method: 'POST', body: { current: me(), target: post.user, type: 'comment', postId: post.id, preview: text }
+            }).catch(() => {});
           } catch (err) { SG.toast(err.message, 'error'); }
         });
       });
