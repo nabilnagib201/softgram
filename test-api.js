@@ -17,9 +17,9 @@ function call(handler, method, query, body, headers) {
 }
 
 (async () => {
-  const social = require('/tmp/sg-test/api/social.js');
-  const posts = require('/tmp/sg-test/api/posts.js');
-  const auth = require('/tmp/sg-test/api/auth.js');
+  const social = require('/workspace/softgram/api/social.js');
+  const posts = require('/workspace/softgram/api/posts.js');
+  const auth = require('/workspace/softgram/api/auth.js');
   const log = (label, r) => console.log(label, r.code, JSON.stringify(r.body).slice(0, 300));
 
   log('login admin', await call(auth, 'POST', { action: 'login' }, { username: 'admin', password: '123' }));

@@ -1,81 +1,57 @@
 // ============================================================
 // SoftWeb — المنشورات (api/posts.js)
-// المنشورات محفوظة في ذاكرة السيرفر (بتترجع للبيانات الأولية
-// لما السيرفر يعيد التشغيل) — محتاجة قاعدة بيانات للحفظ الدائم.
+// المنشورات والإعجابات والتعليقات محفوظة في Postgres (Neon)
+// فبتفضل موجودة بعد إعادة تشغيل السيرفر.
 // ============================================================
 
+const { query, readyDb, text, body, MAX_POSTS } = require('./_db');
+
 const MAX_IMAGE_CHARS = 3800000; // ~2.8 ميجا بعد فك الترميز
-const MAX_POSTS = 300;
 const MAX_CAPTION = 500;
 const MAX_COMMENT = 300;
 
-function seed() {
-  return [
-    {
-      id: 'post_3',
-      user: 'nabil',
-      src: 'https://images.unsplash.com/photo-1516116216624-53e697fedbea?w=900&q=80',
-      caption: 'أول تجربة ليا في تصميم واجهات 🎨 #تصميم',
-      likes: ['admin'],
-      comments: [{ user: 'admin', text: 'شغل نظيف جدًا 👏', timestamp: '2026-07-04T19:02:00.000Z' }],
-      sharesCount: 0,
-      timestamp: '2026-07-04T18:45:00.000Z'
-    },
-    {
-      id: 'post_2',
-      user: 'admin',
-      src: 'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=900&q=80',
-      caption: 'أسبوع كامل كود بدون أعطال 😌 #برمجة',
-      likes: ['nabil'],
-      comments: [],
-      sharesCount: 0,
-      timestamp: '2026-07-04T18:38:00.000Z'
-    },
-    {
-      id: 'post_1',
-      user: 'admin',
-      src: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=900&q=80',
-      caption: 'التصميم الجديد الفخم لـ SoftWeb 🌟',
-      likes: [],
-      comments: [{ user: 'nabil', text: 'استايل رائع جدًا!', timestamp: '2026-07-04T18:30:15.000Z' }],
-      sharesCount: 0,
-      timestamp: '2026-07-04T18:30:15.000Z'
-    }
-  ];
-}
 
-function posts() {
-  if (!Array.isArray(global.postsDatabase)) global.postsDatabase = seed();
-  return global.postsDatabase;
-}
+const POST_FIELDS = `
+  p.id,
+  p.username AS user,
+  p.src,
+  p.caption,
+  p.shares_count AS "sharesCount",
+  to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS timestamp,
+  COALESCE((
+    SELECT json_agg(l.username ORDER BY l.created_at, l.username)
+    FROM post_likes l WHERE l.post_id = p.id
+  ), '[]'::json) AS likes,
+  COALESCE((
+    SELECT json_agg(json_build_object(
+      'user', c.username,
+      'text', c.body,
+      'timestamp', to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    ) ORDER BY c.created_at, c.id)
+    FROM post_comments c WHERE c.post_id = p.id
+  ), '[]'::json) AS comments
+`;
 
-function body(req) {
-  if (!req.body) return {};
-  if (typeof req.body === 'string') {
-    try { return JSON.parse(req.body); } catch (err) { return {}; }
-  }
-  return req.body;
-}
-
-function text(value, max) {
-  return String(value == null ? '' : value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max);
+function publicPost(row) {
+  return {
+    id: row.id,
+    user: row.user,
+    src: row.src || '',
+    caption: row.caption || '',
+    likes: Array.isArray(row.likes) ? row.likes : [],
+    comments: Array.isArray(row.comments) ? row.comments : [],
+    sharesCount: Number(row.sharesCount) || 0,
+    timestamp: row.timestamp || new Date().toISOString()
+  };
 }
 
 function isImage(value) {
   return /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(value) || /^https?:\/\/[^\s]+$/i.test(value);
 }
 
-function publicPost(post) {
-  return {
-    id: post.id,
-    user: post.user,
-    src: post.src || '',
-    caption: post.caption || '',
-    likes: Array.isArray(post.likes) ? post.likes : [],
-    comments: Array.isArray(post.comments) ? post.comments : [],
-    sharesCount: Number(post.sharesCount) || 0,
-    timestamp: post.timestamp || new Date().toISOString()
-  };
+async function findPost(id) {
+  const found = await query(`SELECT ${POST_FIELDS} FROM posts p WHERE p.id = $1`, [id]);
+  return found.rows[0] || null;
 }
 
 module.exports = async (req, res) => {
@@ -86,33 +62,38 @@ module.exports = async (req, res) => {
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const query = req.query || {};
-  const action = query.action || '';
-  const list = posts();
+  await readyDb();
+
+  const q = req.query || {};
+  const action = q.action || '';
 
   /* ---------- قراءة ---------- */
   if (req.method === 'GET') {
-    const id = String(query.id || '');
+    const id = String(q.id || '');
     if (id) {
-      const one = list.find((item) => item.id === id);
+      const one = await findPost(id);
       if (!one) return res.status(404).json({ error: 'المنشور غير موجود' });
       return res.status(200).json(publicPost(one));
     }
-    const limit = Math.min(Math.max(Number(query.limit) || list.length, 1), 100);
-    const sorted = list.slice().sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
-    return res.status(200).json(sorted.slice(0, limit).map(publicPost));
+    const limit = Math.min(Math.max(Number(q.limit) || 100, 1), 100);
+    const rows = await query(
+      `SELECT ${POST_FIELDS} FROM posts p ORDER BY p.created_at DESC, p.id DESC LIMIT $1`,
+      [limit]
+    );
+    return res.status(200).json(rows.rows.map(publicPost));
   }
 
   /* ---------- حذف ---------- */
   if (req.method === 'DELETE') {
-    const id = String(query.id || '');
-    const owner = String(query.user || '');
-    const index = list.findIndex((post) => post.id === id);
-    if (index === -1) return res.status(404).json({ error: 'المنشور غير موجود' });
-    if (!owner || list[index].user !== owner) {
+    const id = String(q.id || '');
+    const owner = String(q.user || '');
+    const found = await query('SELECT id, username FROM posts WHERE id = $1', [id]);
+    const post = found.rows[0];
+    if (!post) return res.status(404).json({ error: 'المنشور غير موجود' });
+    if (!owner || post.username !== owner.toLowerCase()) {
       return res.status(403).json({ error: 'مش مسموح تحذف منشور مش بتاعك' });
     }
-    list.splice(index, 1);
+    await query('DELETE FROM posts WHERE id = $1', [id]);
     return res.status(200).json({ success: true });
   }
 
@@ -133,33 +114,43 @@ module.exports = async (req, res) => {
     if (src && !isImage(src)) return res.status(400).json({ error: 'الملف لازم يكون صورة' });
     if (src.length > MAX_IMAGE_CHARS) return res.status(413).json({ error: 'الصورة كبيرة جدًا، جرّب صورة أصغر' });
 
-    const post = {
-      id: text(data.id, 40) || 'post_' + Date.now(),
-      user: user,
-      src: src,
-      caption: caption,
-      likes: [],
-      comments: [],
-      sharesCount: 0,
-      timestamp: new Date().toISOString()
-    };
-
-    list.unshift(post);
-    if (list.length > MAX_POSTS) list.length = MAX_POSTS;
+    const id = text(data.id, 40) || 'post_' + Date.now();
+    const inserted = await query(
+      'INSERT INTO posts (id, username, src, caption) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING RETURNING id',
+      [id, user, src, caption]
+    );
+    if (inserted.rowCount === 0) {
+      return res.status(409).json({ error: 'المنشور موجود بالفعل' });
+    }
+    await query(
+      `DELETE FROM posts WHERE id IN (
+         SELECT id FROM posts ORDER BY created_at DESC, id DESC OFFSET $1
+       )`,
+      [MAX_POSTS]
+    );
+    const post = await findPost(id);
     return res.status(200).json({ success: true, post: publicPost(post) });
   }
 
-  const post = list.find((item) => item.id === String(query.postId || ''));
-  if (!post) return res.status(404).json({ error: 'المنشور غير موجود' });
+  const postId = String(q.postId || '');
+  const existing = await query('SELECT id FROM posts WHERE id = $1', [postId]);
+  if (existing.rowCount === 0) return res.status(404).json({ error: 'المنشور غير موجود' });
   const currentUser = text(data.currentUser, 24).toLowerCase();
 
   /* ---------- إعجاب ---------- */
   if (action === 'like') {
     if (!currentUser) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
-    if (!Array.isArray(post.likes)) post.likes = [];
-    const at = post.likes.indexOf(currentUser);
-    if (at === -1) post.likes.push(currentUser); else post.likes.splice(at, 1);
-    return res.status(200).json({ success: true, likesCount: post.likes.length, isLiked: at === -1 });
+    const removed = await query('DELETE FROM post_likes WHERE post_id = $1 AND username = $2', [postId, currentUser]);
+    let isLiked = false;
+    if (removed.rowCount === 0) {
+      await query(
+        'INSERT INTO post_likes (post_id, username) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [postId, currentUser]
+      );
+      isLiked = true;
+    }
+    const counted = await query('SELECT count(*)::int AS n FROM post_likes WHERE post_id = $1', [postId]);
+    return res.status(200).json({ success: true, likesCount: counted.rows[0].n, isLiked: isLiked });
   }
 
   /* ---------- تعليق ---------- */
@@ -167,15 +158,21 @@ module.exports = async (req, res) => {
     if (!currentUser) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
     const comment = text(data.text, MAX_COMMENT);
     if (!comment) return res.status(400).json({ error: 'اكتب التعليق الأول' });
-    if (!Array.isArray(post.comments)) post.comments = [];
-    post.comments.push({ user: currentUser, text: comment, timestamp: new Date().toISOString() });
-    return res.status(200).json({ success: true, comments: post.comments });
+    await query(
+      'INSERT INTO post_comments (post_id, username, body) VALUES ($1, $2, $3)',
+      [postId, currentUser, comment]
+    );
+    const updated = await findPost(postId);
+    return res.status(200).json({ success: true, comments: publicPost(updated).comments });
   }
 
   /* ---------- مشاركة ---------- */
   if (action === 'share') {
-    post.sharesCount = (Number(post.sharesCount) || 0) + 1;
-    return res.status(200).json({ success: true, sharesCount: post.sharesCount });
+    const updated = await query(
+      'UPDATE posts SET shares_count = shares_count + 1 WHERE id = $1 RETURNING shares_count',
+      [postId]
+    );
+    return res.status(200).json({ success: true, sharesCount: updated.rows[0].shares_count });
   }
 
   return res.status(400).json({ error: 'أمر غير صالح' });

@@ -1,108 +1,163 @@
 // ============================================================
 // SoftWeb — السوشيال (api/social.js)
 // البروفايل، المتابعات، المحفوظات، الإشعارات، والقصص.
-// البيانات في ذاكرة السيرفر (مؤقتة) زي باقي الـ API.
+// كل ده محفوظ في Postgres (Neon) — مفيش حاجة بتضيع بعد إعادة التشغيل.
 // ============================================================
 
-const { db, norm, profile, profileRead, displayName, notify, DEFAULT_USERS } = require('./_db');
+const {
+  query,
+  readyDb,
+  norm,
+  text,
+  body,
+  iso,
+  DEFAULT_USERS,
+  MAX_NOTIFICATIONS,
+  STORY_HOURS
+} = require('./_db');
 
 const MAX_BIO = 160;
 const MAX_DISPLAY = 32;
 const MAX_STORY_CHARS = 900000; // ~650 كيلو بعد فك الترميز
-const STORY_HOURS = 24;
+const MAX_STORIES_PER_USER = 10;
 
-function text(value, max) {
-  return String(value == null ? '' : value)
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
-    .trim()
-    .slice(0, max);
-}
+/* ---------------- قراءات ---------------- */
 
-function body(req) {
-  if (!req.body) return {};
-  if (typeof req.body === 'string') {
-    try { return JSON.parse(req.body); } catch (err) { return {}; }
-  }
-  return req.body;
-}
-
-function following(user) {
-  const store = db();
-  return store.follows[norm(user)] || [];
-}
-
-function followingWrite(user) {
-  const store = db();
+async function profileRow(user) {
   const key = norm(user);
-  if (!Array.isArray(store.follows[key])) store.follows[key] = [];
-  return store.follows[key];
+  const found = await query('SELECT display_name, bio FROM profiles WHERE username = $1', [key]);
+  const row = found.rows[0];
+  return { display_name: (row && row.display_name) || '', bio: (row && row.bio) || '' };
 }
 
-function followers(user) {
-  const store = db();
+async function displayName(user) {
+  const row = await profileRow(user);
+  return row.display_name || norm(user);
+}
+
+async function publicProfile(user) {
   const key = norm(user);
-  return Object.keys(store.follows).filter((name) => store.follows[name].includes(key));
+  const row = await profileRow(key);
+  return { user: key, displayName: row.display_name || key, bio: row.bio || '' };
 }
 
-function savedList(user) {
-  const store = db();
+async function following(user) {
   const key = norm(user);
-  if (!Array.isArray(store.saved[key])) store.saved[key] = [];
-  return store.saved[key];
+  const rows = await query('SELECT target FROM follows WHERE follower = $1 ORDER BY created_at ASC', [key]);
+  return rows.rows.map((row) => row.target);
 }
 
-function notifications(user) {
-  const store = db();
+async function followers(user) {
   const key = norm(user);
-  if (!Array.isArray(store.notifications[key])) store.notifications[key] = [];
-  return store.notifications[key];
+  const rows = await query('SELECT follower FROM follows WHERE target = $1 ORDER BY created_at ASC', [key]);
+  return rows.rows.map((row) => row.follower);
 }
 
-function stories() {
-  const store = db();
-  if (!store.stories || typeof store.stories !== 'object') store.stories = {};
-  return store.stories;
+async function savedList(user) {
+  const key = norm(user);
+  const rows = await query('SELECT post_id FROM saves WHERE username = $1 ORDER BY created_at DESC', [key]);
+  return rows.rows.map((row) => row.post_id);
 }
 
-function activeStories() {
-  const all = stories();
-  const cutoff = Date.now() - STORY_HOURS * 3600000;
+async function notifications(user, limit) {
+  const key = norm(user);
+  const rows = await query(
+    `SELECT id, from_user, type, body, post_id, is_read, created_at
+     FROM notifications WHERE username = $1
+     ORDER BY created_at DESC, id DESC LIMIT $2`,
+    [key, limit || MAX_NOTIFICATIONS]
+  );
+  return rows.rows.map((row) => ({
+    id: row.id,
+    type: row.type,
+    from: row.from_user,
+    text: row.body,
+    postId: row.post_id,
+    ts: iso(row.created_at),
+    read: Boolean(row.is_read)
+  }));
+}
+
+async function activeStories() {
+  const rows = await query(
+    `SELECT id, username, src, created_at FROM stories
+     WHERE created_at > now() - ($1::int * interval '1 hour')
+     ORDER BY created_at ASC`,
+    [STORY_HOURS]
+  );
   const out = {};
-  Object.keys(all).forEach((user) => {
-    const items = (all[user] || []).filter((story) => Number(story.ts) > cutoff);
-    if (items.length) out[user] = items.slice(-10);
-    else delete all[user];
+  rows.rows.forEach((row) => {
+    const key = norm(row.username);
+    if (!out[key]) out[key] = [];
+    out[key].push({ id: row.id, src: row.src, ts: new Date(row.created_at).getTime() });
   });
+  Object.keys(out).forEach((key) => { out[key] = out[key].slice(-MAX_STORIES_PER_USER); });
   return out;
 }
 
-function publicProfile(user) {
-  const key = norm(user);
-  const row = profileRead(key);
-  return { user: key, displayName: row.displayName || key, bio: row.bio || '' };
+async function knownUsers() {
+  const rows = await query(
+    `SELECT DISTINCT name FROM (
+       SELECT username AS name FROM users
+       UNION SELECT username FROM profiles
+       UNION SELECT username FROM posts
+       UNION SELECT follower FROM follows
+       UNION SELECT target FROM follows
+     ) AS all_names WHERE name <> ''`
+  );
+  const names = new Set(DEFAULT_USERS);
+  rows.rows.forEach((row) => names.add(norm(row.name)));
+  names.delete('');
+  return Array.from(names);
 }
 
-function people(names, current) {
+async function followerCounts() {
+  const rows = await query('SELECT target, count(*)::int AS n FROM follows GROUP BY target');
+  const counts = {};
+  rows.rows.forEach((row) => { counts[row.target] = row.n; });
+  return counts;
+}
+
+async function people(names, current) {
   const who = norm(current);
-  return names.map((name) => {
-    const row = publicProfile(name);
-    row.followers = followers(name).length;
-    row.isFollowing = who ? following(who).includes(norm(name)) : false;
-    return row;
-  });
+  const mine = who ? await following(who) : [];
+  const counts = await followerCounts();
+  const out = [];
+  for (const name of names) {
+    const key = norm(name);
+    const row = await publicProfile(key);
+    row.followers = counts[key] || 0;
+    row.isFollowing = who ? mine.indexOf(key) !== -1 : false;
+    out.push(row);
+  }
+  return out;
 }
 
-function knownUsers() {
-  const store = db();
-  const all = new Set(DEFAULT_USERS.concat(Object.keys(store.profiles)));
-  (global.postsDatabase || []).forEach((post) => { if (post.user) all.add(norm(post.user)); });
-  (global.usersDatabase || []).forEach((user) => { if (user.username) all.add(norm(user.username)); });
-  Object.keys(store.follows).forEach((name) => {
-    all.add(name);
-    (store.follows[name] || []).forEach((target) => all.add(target));
-  });
-  all.delete('');
-  return Array.from(all);
+async function notify(target, payload) {
+  const to = norm(target);
+  const from = norm(payload && payload.from);
+  if (!to || !from || to === from) return null;
+  const item = {
+    id: 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+    type: (payload && payload.type) || 'info',
+    from: from,
+    text: text(payload && payload.text, 160),
+    postId: String((payload && payload.postId) || ''),
+    ts: new Date().toISOString(),
+    read: false
+  };
+  await query(
+    `INSERT INTO notifications (id, username, from_user, type, body, post_id)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [item.id, to, item.from, item.type, item.text, item.postId]
+  );
+  await query(
+    `DELETE FROM notifications WHERE id IN (
+       SELECT id FROM notifications WHERE username = $1 ORDER BY created_at DESC, id DESC OFFSET $2
+     )`,
+    [to, MAX_NOTIFICATIONS]
+  );
+  return item;
 }
 
 module.exports = async (req, res) => {
@@ -113,78 +168,101 @@ module.exports = async (req, res) => {
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const query = req.query || {};
-  const action = query.action || '';
+  await readyDb();
+
+  const q = req.query || {};
+  const action = q.action || '';
   const data = body(req);
 
   /* ======================= GET ======================= */
   if (req.method === 'GET') {
     /* كل اللي محتاجه التطبيق في طلب واحد */
     if (action === 'bootstrap') {
-      const user = norm(query.user);
+      const user = norm(q.user);
       if (!user) return res.status(400).json({ error: 'محتاج اسم المستخدم' });
-      const notes = notifications(user).slice(0, 60);
-      const names = new Set([].concat(following(user), followers(user)));
+
+      const [profile, follows, fans, saved, notes, storyMap] = await Promise.all([
+        publicProfile(user),
+        following(user),
+        followers(user),
+        savedList(user),
+        notifications(user, 60),
+        activeStories()
+      ]);
+
+      const names = new Set([].concat(follows, fans));
       notes.forEach((note) => names.add(note.from));
-      Object.keys(activeStories()).forEach((name) => names.add(name));
+      Object.keys(storyMap).forEach((name) => names.add(name));
+
       const profiles = {};
-      names.forEach((name) => { if (name) profiles[norm(name)] = displayName(name); });
+      for (const name of names) {
+        if (name) profiles[norm(name)] = await displayName(name);
+      }
+
       return res.status(200).json({
-        profile: publicProfile(user),
-        following: following(user),
-        followers: followers(user),
-        saved: savedList(user),
+        profile: profile,
+        following: follows,
+        followers: fans,
+        saved: saved,
         notifications: notes,
         unread: notes.filter((note) => !note.read).length,
-        stories: activeStories(),
+        stories: storyMap,
         profiles: profiles
       });
     }
 
     if (action === 'profile') {
-      const user = norm(query.user);
-      const current = norm(query.current);
+      const user = norm(q.user);
+      const current = norm(q.current);
       if (!user) return res.status(400).json({ error: 'محتاج اسم المستخدم' });
+      const [profile, follows, fans] = await Promise.all([
+        publicProfile(user),
+        following(user),
+        followers(user)
+      ]);
+      const mine = current ? await following(current) : [];
       return res.status(200).json({
-        profile: publicProfile(user),
-        followersCount: followers(user).length,
-        followingCount: following(user).length,
-        isFollowing: current ? following(current).includes(user) : false,
+        profile: profile,
+        followersCount: fans.length,
+        followingCount: follows.length,
+        isFollowing: current ? mine.indexOf(user) !== -1 : false,
         isMe: current === user
       });
     }
 
     if (action === 'followers' || action === 'following') {
-      const user = norm(query.user);
-      const current = norm(query.current);
+      const user = norm(q.user);
+      const current = norm(q.current);
       if (!user) return res.status(400).json({ error: 'محتاج اسم المستخدم' });
-      const list = action === 'followers' ? followers(user) : following(user);
-      return res.status(200).json({ users: people(list, current) });
+      const list = action === 'followers' ? await followers(user) : await following(user);
+      return res.status(200).json({ users: await people(list, current) });
     }
 
     if (action === 'users') {
-      const q = norm(query.q);
-      const current = norm(query.current);
-      let list = knownUsers();
+      const term = norm(q.q);
+      const current = norm(q.current);
+      let list = await knownUsers();
       if (current) list = list.filter((name) => name !== current);
-      if (q) {
-        list = list.filter((name) =>
-          name.includes(q) || String(displayName(name)).toLowerCase().includes(q));
+      const rows = await people(list, current);
+      let filtered = rows;
+      if (term) {
+        filtered = rows.filter((row) =>
+          row.user.includes(term) || String(row.displayName).toLowerCase().includes(term));
       }
-      const rows = people(list, current).sort((a, b) => b.followers - a.followers || a.user.localeCompare(b.user));
-      return res.status(200).json({ users: rows.slice(0, 30) });
+      filtered.sort((a, b) => b.followers - a.followers || a.user.localeCompare(b.user));
+      return res.status(200).json({ users: filtered.slice(0, 30) });
     }
 
     if (action === 'saved') {
-      return res.status(200).json({ saved: savedList(query.user) });
+      return res.status(200).json({ saved: await savedList(q.user) });
     }
 
     if (action === 'notifications') {
-      return res.status(200).json({ notifications: notifications(query.user).slice(0, 60) });
+      return res.status(200).json({ notifications: await notifications(q.user, 60) });
     }
 
     if (action === 'stories') {
-      return res.status(200).json({ stories: activeStories() });
+      return res.status(200).json({ stories: await activeStories() });
     }
 
     return res.status(404).json({ error: 'المسار غير موجود' });
@@ -201,40 +279,53 @@ module.exports = async (req, res) => {
     const target = norm(data.target);
     if (!current || !target) return res.status(400).json({ error: 'بيانات ناقصة' });
     if (current === target) return res.status(400).json({ error: 'مش ممكن تتابع نفسك' });
-    const mine = followingWrite(current);
-    const at = mine.indexOf(target);
+
     if (action === 'follow') {
-      if (at === -1) {
-        mine.push(target);
-        notify(target, { from: current, type: 'follow', text: '@' + current + ' بدأ يتابعك' });
+      const added = await query(
+        'INSERT INTO follows (follower, target) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING follower',
+        [current, target]
+      );
+      if (added.rowCount > 0) {
+        await notify(target, { from: current, type: 'follow', text: '@' + current + ' بدأ يتابعك' });
       }
-    } else if (at !== -1) {
-      mine.splice(at, 1);
+    } else {
+      await query('DELETE FROM follows WHERE follower = $1 AND target = $2', [current, target]);
     }
+
+    const [fans, mine] = await Promise.all([followers(target), following(current)]);
     return res.status(200).json({
       success: true,
       isFollowing: action === 'follow',
-      followersCount: followers(target).length,
-      followingCount: following(current).length
+      followersCount: fans.length,
+      followingCount: mine.length
     });
   }
 
   if (action === 'profile') {
     if (!current) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
-    const row = profile(current);
-    row.displayName = text(data.displayName, MAX_DISPLAY);
-    row.bio = text(data.bio, MAX_BIO);
-    return res.status(200).json({ success: true, profile: publicProfile(current) });
+    const display = text(data.displayName, MAX_DISPLAY);
+    const bio = text(data.bio, MAX_BIO);
+    await query(
+      `INSERT INTO profiles (username, display_name, bio, updated_at)
+       VALUES ($1, $2, $3, now())
+       ON CONFLICT (username) DO UPDATE
+         SET display_name = EXCLUDED.display_name, bio = EXCLUDED.bio, updated_at = now()`,
+      [current, display, bio]
+    );
+    return res.status(200).json({ success: true, profile: await publicProfile(current) });
   }
 
   if (action === 'save') {
     if (!current) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
     const postId = text(data.postId, 60);
     if (!postId) return res.status(400).json({ error: 'محتاج المنشور' });
-    const list = savedList(current);
-    const at = list.indexOf(postId);
-    if (at === -1) list.unshift(postId); else list.splice(at, 1);
-    return res.status(200).json({ success: true, saved: at === -1, savedIds: list });
+    const removed = await query('DELETE FROM saves WHERE username = $1 AND post_id = $2', [current, postId]);
+    let saved = false;
+    if (removed.rowCount === 0) {
+      await query('INSERT INTO saves (username, post_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [current, postId]);
+      saved = true;
+    }
+    return res.status(200).json({ success: true, saved: saved, savedIds: await savedList(current) });
   }
 
   if (action === 'story') {
@@ -244,12 +335,20 @@ module.exports = async (req, res) => {
       return res.status(400).json({ error: 'القصة لازم تكون صورة' });
     }
     if (src.length > MAX_STORY_CHARS) return res.status(413).json({ error: 'الصورة كبيرة جدًا' });
-    const all = stories();
-    if (!Array.isArray(all[current])) all[current] = [];
-    const story = { id: 'st_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), src: src, ts: Date.now() };
-    all[current].push(story);
-    if (all[current].length > 10) all[current] = all[current].slice(-10);
-    return res.status(200).json({ success: true, story: story, stories: activeStories() });
+
+    const id = 'st_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    const inserted = await query(
+      'INSERT INTO stories (id, username, src) VALUES ($1, $2, $3) RETURNING id, created_at',
+      [id, current, src]
+    );
+    await query(
+      `DELETE FROM stories WHERE id IN (
+         SELECT id FROM stories WHERE username = $1 ORDER BY created_at DESC, id DESC OFFSET $2
+       )`,
+      [current, MAX_STORIES_PER_USER]
+    );
+    const story = { id: id, src: src, ts: new Date(inserted.rows[0].created_at).getTime() };
+    return res.status(200).json({ success: true, story: story, stories: await activeStories() });
   }
 
   if (action === 'notify') {
@@ -265,7 +364,7 @@ module.exports = async (req, res) => {
       comment: '@' + current + ' علّق' + (preview ? ': ' + preview : ' على منشورك'),
       follow: '@' + current + ' بدأ يتابعك'
     };
-    const item = notify(target, {
+    const item = await notify(target, {
       from: current, type: type, text: lines[type], postId: text(data.postId, 60)
     });
     return res.status(200).json({ success: true, notification: item });
@@ -273,14 +372,13 @@ module.exports = async (req, res) => {
 
   if (action === 'read') {
     if (!current) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
-    notifications(current).forEach((note) => { note.read = true; });
+    await query('UPDATE notifications SET is_read = true WHERE username = $1', [current]);
     return res.status(200).json({ success: true, unread: 0 });
   }
 
   if (action === 'clear-notifications') {
     if (!current) return res.status(400).json({ error: 'لازم تكون مسجل دخولك' });
-    const store = db();
-    store.notifications[current] = [];
+    await query('DELETE FROM notifications WHERE username = $1', [current]);
     return res.status(200).json({ success: true, unread: 0 });
   }
 

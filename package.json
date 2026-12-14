@@ -1,9 +1,9 @@
 {
   "name": "softweb-vercel-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "SoftWeb Serverless Application for Vercel",
-  "main": "api/posts.js",
+  "main": "api/app.js",
   "dependencies": {
-    "cors": "^2.8.5"
+    "pg": "^8.13.1"
   }
 }
