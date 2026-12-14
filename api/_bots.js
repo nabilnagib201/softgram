@@ -1,42 +1,18 @@
 // ============================================================
 // SoftWeb — نشاط الحسابات التجريبية (api/_bots.js)
-// كل حساب ليه شخصية ثابتة (اهتمام، أسلوب، وقت نشاط) مستخرجة من
-// اسمه، فالكلام بيتغيّر من حساب لحساب. النشاط بييجي على دفعات
-// كل نص ساعة تقريبًا: منشور أو اتنين، ردود مترابطة، إعجابات،
-// متابعات، رسالة في الغرفة، ولقطة. كله كتابات صغيرة على الداتابيز.
+// كل حساب ليه طبع ثابت في جدول personas: اهتمام، أسلوب كلام،
+// ساعة نشاط مفضلة، نسبة الغلطات، وكام إيموجي بيستخدم.
+// النشاط بييجي على دفعات مش منتظمة: في الهدوء (الفجر) الفجوة
+// بتطول، وفي وقت الذروة بتقصر. البوست بياخد ردود مترابطة بين
+// حسابين أو تلاتة، وإعجابات من متابعينه، ومتابعات في نفس الاهتمام.
 // ============================================================
 
 const { query, MAX_POSTS, MAX_MESSAGES } = require('./_db');
 
 const ROOM = 'عام';
 const MAX_STORIES = 60;
-const MIN_GAP_MIN = 22;
-const MAX_GAP_MIN = 65;
 const MAX_POSTS_PER_BURST = 3;
 const MAX_LIKES_PER_POST = 46;
-
-/* ---------------- شخصيات ---------------- */
-
-function hashOf(text) {
-  let hash = 7;
-  const value = String(text || '');
-  for (let i = 0; i < value.length; i += 1) hash = (hash * 31 + value.charCodeAt(i)) % 1000003;
-  return hash;
-}
-
-function pick(list, seed) {
-  if (!list || !list.length) return '';
-  const index = seed == null ? Math.floor(Math.random() * list.length) : seed % list.length;
-  return list[index];
-}
-
-function chance(probability) {
-  return Math.random() < probability;
-}
-
-function between(min, max) {
-  return min + Math.floor(Math.random() * (max - min + 1));
-}
 
 const CITIES = ['القاهرة', 'الجيزة', 'الإسكندرية', 'طنطا', 'المنصورة', 'أسيوط', 'المنيا', 'بورسعيد', 'الزقازيق', 'سوهاج', 'الفيوم', 'دمياط'];
 const TOOLS = ['VS Code', 'React', 'Python', 'Figma', 'Notion', 'GitHub', 'Vercel', 'Flutter', 'Excel', 'Canva'];
@@ -230,6 +206,22 @@ const FOODS = ['مكرونة بالبشاميل', 'شكشوكة', 'رز بلبن
 const EMOJI = ['😄', '👌', '🔥', '💪', '🎉', '😅', '☕', '🌿', '🎯', '🙌'];
 const TAGS = ['#برمجة', '#دراسة', '#شغل', '#رياضة', '#أكل', '#سفر', '#موسيقى', '#أفلام', '#تصميم', '#كتب', '#يوميات', '#كورة'];
 
+/* الهاشتاج على قد الموضوع — مش أي هاشتاج على أي بوست */
+const TOPIC_TAGS = {
+  tech: ['#برمجة', '#كود', '#مشروع'],
+  study: ['#دراسة', '#مذاكرة'],
+  work: ['#شغل', '#فريلانس'],
+  sport: ['#رياضة', '#جيم'],
+  food: ['#أكل', '#طبخ'],
+  travel: ['#سفر'],
+  music: ['#موسيقى'],
+  cinema: ['#أفلام'],
+  design: ['#تصميم'],
+  books: ['#كتب'],
+  football: ['#كورة'],
+  life: ['#يوميات']
+};
+
 const QUESTIONS = [
   'حد عنده رأي؟',
   'مين جرب الحاجة دي؟',
@@ -292,85 +284,284 @@ const PHOTOS = [
 
 const TOPIC_KEYS = Object.keys(TOPICS);
 
-function persona(username) {
+/* ============================================================
+   الحتة الجديدة: كلام بني آدم مش قوالب
+   ============================================================ */
+
+/* ردود قصيرة جدًا — ناس بتكتب كلمة وخلاص */
+const MICRO_POSTS = [
+  'تمام', 'الحمد لله', 'خلاص', 'مش عارف', 'يوم طويل', 'تعبت',
+  'أخيرًا', 'بصراحة؟', 'مش فاهم حاجة', 'كله تمام', 'ربنا يستر',
+  'بعدين بقى', 'يلا بينا', 'أنا خلصت', 'لسه فاضل حاجة', 'مفيش وقت'
+];
+
+/* ناس بتكتب براحتها — بوست طويل شوية */
+const LONG_TAILS = [
+  'بعد ما قعدت أفكر في الموضوع، لقيت إن المشكلة مش في الوقت، المشكلة في إني ببدأ كتير ومكملش',
+  'الحاجة اللي اتعلمتها الأسبوع ده: مفيش حد بيعمل حاجة صح من أول مرة، ولا أنا',
+  'كنت فاكر إن الشغل أكتر = نتيجة أكتر، طلع العكس تمامًا',
+  'كل مرة بحاول أظبط يومي بخطة كبيرة، بفشل. المرة دي عملت حاجتين بس، ونجحت',
+  'في حاجة واحدة ناقصة عندي: إني أقول لأ. لسه بتعلم',
+  'الصبر مش هدوء، الصبر إنك تكمل وإنت عارف إن مفيش نتيجة قريبة',
+  'أول مرة أفهم حاجة من غير ما حد يشرحها، الإحساس حلو أوي'
+];
+
+const ARABIZI = ['tbh', 'okay', 'anyway', 'بجد', 'يعني', 'على فكرة', 'بصراحة'];
+const OPENERS = ['', '', '', 'يعني ', 'بصراحة ', 'والله ', 'خلاص ', 'أنا حاسس إن '];
+const PUNCT = ['', '', '', '.', '!', '!!', '..', '...'];
+
+/* كلمات بتتكتب غلط في الواقع — بنستبدل حرف بحرف قريب */
+const SWAPS = [
+  ['ة', 'ه'], ['أ', 'ا'], ['إ', 'ا'], ['ى', 'ي'], ['ئ', 'ي'], ['ؤ', 'و']
+];
+
+function hashOf(value) {
+  let hash = 7;
+  const text = String(value || '');
+  for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) % 1000003;
+  return hash;
+}
+
+function randInt(min, max) {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+function chance(p) {
+  return Math.random() < p;
+}
+
+function pick(list) {
+  if (!list || !list.length) return '';
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+/* غلطة كتابة واقعية: حرف بيتنقل، حرف بيتشال، أو حرف مكرر */
+function makeTypo(line) {
+  const words = String(line).split(' ');
+  const index = words.findIndex((w) => w.length > 3);
+  if (index === -1) return line;
+  const word = words[index];
+  const kind = randInt(0, 3);
+  let broken = word;
+  if (kind === 0 && word.length > 4) {
+    const at = randInt(1, word.length - 2);
+    broken = word.slice(0, at) + word[at + 1] + word[at] + word.slice(at + 2);
+  } else if (kind === 1 && word.length > 4) {
+    const at = randInt(1, word.length - 2);
+    broken = word.slice(0, at) + word.slice(at + 1);
+  } else if (kind === 2) {
+    const swap = SWAPS[randInt(0, SWAPS.length - 1)];
+    broken = word.indexOf(swap[0]) !== -1 ? word.replace(swap[0], swap[1]) : word;
+  } else {
+    const at = randInt(1, word.length - 2);
+    broken = word.slice(0, at + 1) + word[at] + word.slice(at + 1);
+  }
+  if (broken === word) return line;
+  words[index] = broken;
+  return words.join(' ');
+}
+
+/* أسلوب الشخص: طول، ترقيم، إيموجي، غلطات، عربي/إنجليزي */
+const ENDS_EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]$/u;
+
+function styleLine(base, person, kind) {
+  let line = String(base || '').trim();
+  if (!line) return line;
+
+  const mention = line.charAt(0) === '@';
+  const question = /[؟?]\s*$/.test(line);
+
+  if (!mention && !question && kind === 'post' && person.verbosity === 2 && chance(0.3)) {
+    line += '\n' + pick(LONG_TAILS);
+  }
+
+  const opener = pick(OPENERS);
+  if (opener && !mention && chance(person.tone === 'playful' ? 0.3 : 0.15)) {
+    line = opener + line.charAt(0) + line.slice(1);
+  }
+
+  if (!mention && !question && person.tone !== 'formal' && chance(0.12)) {
+    line += ' ' + pick(ARABIZI);
+  }
+
+  if (person.typo > 0 && chance(person.typo)) line = makeTypo(line);
+
+  if (person.tone === 'formal') {
+    if (!/[.؟!]$/.test(line)) line += '.';
+  } else if (!question && !ENDS_EMOJI.test(line) && !/\n/.test(line)) {
+    line += pick(PUNCT);
+  }
+
+  if (person.emoji > 0 && chance(person.emoji === 2 ? 0.45 : 0.22)) {
+    line += ' ' + pick(EMOJI);
+  }
+
+  return line;
+}
+
+/* الردود بتبقى على قد كلام صاحب البوست */
+const KEYWORD_REPLIES = [
+  { words: ['قهوة', 'كافيين'], lines: ['أنا كمان مش بعرف أبدأ يومي من غيرها', 'سادة ولا بلبن؟', 'أنا بقلل اليومين دول، بقت بتسهرني', 'أحلى حاجة في الصبح ☕'] },
+  { words: ['شغل', 'فريلانس', 'عميل'], lines: ['ربنا يوفقك في الشغل', 'أنا بمر بنفس الحكاية مع العملاء', 'كتبت الاتفاق؟ ده أهم حاجة', 'الله يوسع عليك'] },
+  { words: ['امتحان', 'مذاكرة', 'ذاكر', 'منهج'], lines: ['ربنا معاك في الامتحان', 'أنا لسه مفتحتش الكتاب 😅', 'قسّم المنهج على أيام، بيفرق', 'بالتوفيق، أنا كمان ورايا حاجة'] },
+  { words: ['كود', 'بق', 'برمجة', 'مشروع'], lines: ['الغلطة دي بتحصل معايا كل مرة', 'أنا قعدت ساعتين على فاصلة قبل كده', 'شغل نظيف، كمل', 'بتستخدم إيه في الشغل؟'] },
+  { words: ['جيم', 'تمرين', 'تمرين', 'رياضة'], lines: ['كمل يا بطل 💪', 'أنا وقفت أسبوع ومش قادر أرجع', 'الأكل أهم من التمرين بجد', 'بتمرن في البيت ولا الجيم؟'] },
+  { words: ['أكل', 'وصفة', 'طبخ', 'مطبخ'], lines: ['ابعت الوصفة بقى', 'بالهنا والشفا', 'شكلها حلوة أوي', 'أنا بطبخ بس مش بحب أغسل 😅'] },
+  { words: ['سفر', 'رحلة', 'مشوار'], lines: ['نفسي أروح المكان ده', 'الميزانية كانت كام؟', 'السفر لوحده تجربة تانية', 'خد صور كتير'] },
+  { words: ['فيلم', 'مسلسل'], lines: ['اسمه إيه؟ عايز أشوفه', 'أنا شوفته، النهاية كانت غريبة', 'فيلم الويكند بتاعي لسه مش لاقي', 'ذوقك حلو'] },
+  { words: ['كتاب', 'قراءة', 'بقرا'], lines: ['ترشح إيه بعد كده؟', 'أنا بحب أقرا قبل النوم', 'الكتاب ده في قائمتي', 'بقالي شهر مش قادر أخلص كتاب'] },
+  { words: ['موسيقى', 'أغنية', 'لحن'], lines: ['ابعت اسم الأغنية', 'أنا بسمع نفس الحاجة عشر مرات', 'ذوقك حلو بجد', 'الموسيقى بتظبط اليوم'] },
+  { words: ['كورة', 'ماتش', 'فريق'], lines: ['الماتش كان حلو النهاردة', 'أنا متفق معاك', 'التحكيم بيفرق والله', 'تشجيع من زمان، احترم'] },
+  { words: ['تصميم', 'واجهة', 'ألوان'], lines: ['التفاصيل بتفرق 👌', 'أنا لسه بتعلم في الحتة دي', 'ابعت المصادر لو لقيت', 'بسيط أحسن من معقد'] },
+  { words: ['موبايل', 'نت', 'واي فاي'], lines: ['النت عندي بيقفل كتير اليومين دول', 'نفس المشكلة', 'جرب تقفل الواي فاي وتفتحه', 'أنا كمان زهقت'] },
+  { words: ['نوم', 'سهر', 'تعبت'], lines: ['نمت بدري امبارح والفرق كبير', 'أنا سهران لـ ٣ كل يوم', 'خد يوم راحة', 'الجسم بيقول كفاية'] }
+];
+
+function keywordReplies(caption) {
+  const text = String(caption || '');
+  const hits = KEYWORD_REPLIES.filter((entry) => entry.words.some((word) => text.indexOf(word) !== -1));
+  if (!hits.length) return [];
+  return pick(hits).lines;
+}
+
+/* ============================================================
+   شخصيات من الداتابيز (جدول personas) — كل حساب ليه طبع ثابت
+   ============================================================ */
+
+const PERSONA_FIELDS = 'p.username, p.topic, p.activity, p.peak, p.tone, p.verbosity, p.typo, p.emoji, p.off_day';
+
+const TONES = ['casual', 'casual', 'casual', 'playful', 'dry', 'formal'];
+const ACTIVITY_WEIGHT = [0, 1, 3, 6];
+
+/* لو الحساب مش موجود في جدول الشخصيات، بنبني طبع ثابت من الاسم */
+function personaFromName(username) {
   const hash = hashOf(username);
-  const topic = TOPIC_KEYS[hash % TOPIC_KEYS.length];
   return {
     username: username,
-    topic: topic,
-    hash: hash,
-    emoji: hash % 3 === 0 ? 0 : hash % 3 === 1 ? 1 : 2,
-    tags: hash % 4 === 0,
-    questions: hash % 5 === 0,
-    night: hash % 2 === 0,
-    city: pick(CITIES, hash),
-    tool: pick(TOOLS, hash >> 3)
+    topic: TOPIC_KEYS[hash % TOPIC_KEYS.length],
+    activity: hash % 10 < 4 ? 0 : hash % 10 < 7 ? 1 : hash % 10 < 9 ? 2 : 3,
+    peak: hash % 24,
+    tone: TONES[hash % TONES.length],
+    verbosity: hash % 3,
+    typo: hash % 5 === 0 ? 0.22 : hash % 3 === 0 ? 0.08 : 0,
+    emoji: hash % 4 === 0 ? 0 : hash % 3 === 0 ? 2 : 1,
+    off: hash % 11 === 0 ? hash % 7 : -1,
+    city: pick(CITIES),
+    tool: pick(TOOLS)
   };
+}
+
+function personaFromRow(row) {
+  return {
+    username: row.username,
+    topic: row.topic || 'life',
+    activity: Number(row.activity) || 0,
+    peak: Number(row.peak) || 20,
+    tone: row.tone || 'casual',
+    verbosity: Number(row.verbosity) || 1,
+    typo: Number(row.typo) || 0,
+    emoji: Number(row.emoji) || 0,
+    off: row.off_day == null ? -1 : Number(row.off_day),
+    city: pick(CITIES),
+    tool: pick(TOOLS)
+  };
+}
+
+async function personaOf(username) {
+  if (!username) return null;
+  const rows = await query(`SELECT ${PERSONA_FIELDS} FROM personas p WHERE p.username = $1`, [username]);
+  if (rows.rowCount) return personaFromRow(rows.rows[0]);
+  return personaFromName(username);
+}
+
+/* عيّنة واحدة كبيرة من الحسابات، وبنختار منها في الكود —
+   استعلام واحد بدل عشر استعلامات صغيرة في كل دفعة نشاط */
+async function drawPeople(count, exclude) {
+  const rows = await query(
+    `SELECT ${PERSONA_FIELDS} FROM personas p
+     WHERE ($1 = '' OR p.username <> $1)
+     ORDER BY random() LIMIT $2`,
+    [exclude || '', Math.max(1, count)]
+  );
+  return rows.rows.map(personaFromRow);
+}
+
+function weightedPick(people) {
+  const pool = (people || []).filter((person) => ACTIVITY_WEIGHT[person.activity] > 0);
+  if (!pool.length) return null;
+  let total = 0;
+  for (const person of pool) total += ACTIVITY_WEIGHT[person.activity];
+  let roll = Math.random() * total;
+  for (const person of pool) {
+    roll -= ACTIVITY_WEIGHT[person.activity];
+    if (roll <= 0) return person;
+  }
+  return pool[pool.length - 1];
+}
+
+/* اختيار من العيّنة: بفلتر نشاط/موضوع، والاختيار مش متساوي */
+function pickFromPool(people, opts) {
+  const options = opts || {};
+  const minActivity = options.minActivity == null ? 0 : options.minActivity;
+  const exclude = options.exclude || '';
+  const used = options.used || null;
+  let pool = (people || []).filter((person) => person.activity >= minActivity && person.username !== exclude);
+  if (options.topic) {
+    const same = pool.filter((person) => person.topic === options.topic);
+    if (same.length) pool = same;
+  }
+  if (used && used.length) {
+    const fresh = pool.filter((person) => used.indexOf(person.username) === -1);
+    if (fresh.length) pool = fresh;
+  }
+  return weightedPick(pool);
+}
+
+/* ---------------- أوقات النشاط ---------------- */
+
+/* منحنى اليوم: الناس بتكتب بالليل، والفجر هادي */
+function hourWeight(hour) {
+  const curve = [0.10, 0.05, 0.03, 0.03, 0.05, 0.12, 0.25, 0.40, 0.45, 0.40, 0.38, 0.40,
+    0.45, 0.50, 0.45, 0.40, 0.45, 0.55, 0.70, 0.85, 0.95, 1.00, 0.95, 0.55];
+  return curve[hour % 24];
+}
+
+/* كل واحد ليه ساعة مفضلة — ناس صبحية وناس ليلية */
+function personActivityNow(person, hour) {
+  const distance = Math.min(Math.abs(hour - person.peak), 24 - Math.abs(hour - person.peak));
+  const own = Math.max(0.05, 1 - distance / 8);
+  return own * hourWeight(hour);
+}
+
+/* الجمعة والسبت نشاط أعلى في مصر، والأحد بداية الأسبوع */
+function dayFactor(date) {
+  const day = date.getDay();
+  if (day === 5) return 1.25;
+  if (day === 6) return 1.15;
+  if (day === 0) return 0.95;
+  if (day === 1) return 0.9;
+  return 1;
+}
+
+function isOffToday(person, date) {
+  return person.off >= 0 && person.off === date.getDay();
+}
+
+/* ---------------- أدوات ---------------- */
+
+function newId(prefix) {
+  return prefix + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+function backdate(minutesAgo) {
+  return new Date(Date.now() - minutesAgo * 60000);
 }
 
 function fill(text, person) {
   return String(text)
     .replace('{city}', person.city)
     .replace('{tool}', person.tool)
-    .replace('{food}', pick(FOODS, person.hash >> 2));
-}
-
-const HAS_EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-
-function buildCaption(person, avoid) {
-  const topicPool = TOPICS[person.topic].posts;
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const pool = chance(0.3) ? GENERIC_POSTS : topicPool;
-    const base = fill(pick(pool), person);
-    let caption = base;
-    if (person.questions && chance(0.6)) caption += ' ' + pick(QUESTIONS);
-    if (person.emoji && !HAS_EMOJI.test(base) && chance(0.5)) caption += ' ' + pick(EMOJI);
-    if (person.tags && chance(0.35)) caption += '\n' + pick(TAGS);
-    if (!avoid || avoid.indexOf(caption) === -1) return caption;
-  }
-  return fill(pick(topicPool), person);
-}
-
-function buildComment(person, isQuestion) {
-  const pool = isQuestion ? COMMENT_QUESTIONS : TOPICS[person.topic].comments.concat(COMMENT_POOL);
-  return pick(pool) + (person.emoji && chance(0.35) ? ' ' + pick(EMOJI) : '');
-}
-
-/* أوقات النشاط: الناس بتكتب بالليل أكتر، وفيه هدوء الفجر */
-function activityWeight(hour) {
-  if (hour >= 21 || hour < 1) return 1;
-  if (hour >= 18) return 0.85;
-  if (hour >= 12) return 0.6;
-  if (hour >= 7) return 0.45;
-  return 0.18;
-}
-
-/* ---------------- أدوات داتابيز ---------------- */
-
-function newId(prefix) {
-  return prefix + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
-}
-
-async function randomUsers(count, night) {
-  const rows = await query(
-    `SELECT username FROM users WHERE is_admin = false ORDER BY random() LIMIT $1`,
-    [Math.max(1, count)]
-  );
-  const names = rows.rows.map((row) => row.username);
-  if (!night) return names;
-  /* نص الليل: نفضّل الناس اللي شخصيتها ليلية */
-  const nightNames = names.filter((name) => persona(name).night);
-  return nightNames.length ? nightNames : names;
-}
-
-async function followersCount(username) {
-  const rows = await query('SELECT count(*)::int AS n FROM follows WHERE target = $1', [username]);
-  return Number(rows.rows[0] && rows.rows[0].n) || 0;
-}
-
-async function recentCaptions(limit) {
-  const rows = await query('SELECT caption FROM posts ORDER BY created_at DESC LIMIT $1', [limit || 30]);
-  return rows.rows.map((row) => row.caption).filter(Boolean);
+    .replace('{food}', pick(FOODS));
 }
 
 async function displayNameOf(user) {
@@ -384,34 +575,129 @@ async function adminName() {
   return (rows.rows[0] && rows.rows[0].username) || '';
 }
 
+async function recentCaptions(limit) {
+  const rows = await query('SELECT caption FROM posts ORDER BY created_at DESC LIMIT $1', [limit || 30]);
+  return rows.rows.map((row) => row.caption).filter(Boolean);
+}
+
 /* الدور بيتاخد بـ UPDATE ذري، فطلب واحد بس بينجح كل دورة */
-async function claimTurn() {
-  const gap = between(MIN_GAP_MIN, MAX_GAP_MIN);
+async function claimTurn(gapMinutes) {
   const claimed = await query(
     `UPDATE meta SET value = (now() + ($1::int * interval '1 minute'))::text
      WHERE key = 'next_burst_at' AND value::timestamptz <= now()
      RETURNING value`,
-    [gap]
+    [Math.max(6, Math.round(gapMinutes))]
   );
   return claimed.rowCount > 0;
 }
-
-function backdate(minutesAgo) {
-  return new Date(Date.now() - minutesAgo * 60000);
-}
-
-/* ---------------- أجزاء النشاط ---------------- */
 
 /* المنشور الجديد لازم يبقى أحدث من آخر منشور، وإلا هيختفي تحت القديم */
 async function freshTimestamp() {
   const rows = await query('SELECT max(created_at) AS ts FROM posts');
   const latest = rows.rows[0] && rows.rows[0].ts ? new Date(rows.rows[0].ts).getTime() : 0;
   const minutesSince = Math.floor((Date.now() - latest) / 60000);
-  const window = Math.max(0, Math.min(45, minutesSince - 1));
-  return new Date(Date.now() - between(0, window) * 60000);
+  const window = Math.max(0, Math.min(40, minutesSince - 1));
+  return new Date(Date.now() - randInt(0, window) * 60000);
 }
 
-async function addPost(person, avoid) {
+/* ---------------- كلام ---------------- */
+
+function buildCaption(person, avoid) {
+  const topicPool = (TOPICS[person.topic] || TOPICS.life).posts;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const roll = Math.random();
+    let base;
+    if (roll < 0.2) base = pick(MICRO_POSTS);
+    else if (roll < 0.45) base = fill(pick(GENERIC_POSTS), person);
+    else base = fill(pick(topicPool), person);
+
+    let caption = styleLine(base, person, base.length < 12 ? 'micro' : 'post');
+    if (person.verbosity >= 1 && chance(0.22)) caption += ' ' + pick(QUESTIONS);
+    if (chance(0.18)) caption += '\n' + pick(TOPIC_TAGS[person.topic] || TAGS);
+    if (!avoid || avoid.indexOf(caption) === -1) return caption;
+  }
+  return styleLine(fill(pick(topicPool), person), person, 'post');
+}
+
+/* الرد بيمشي على موضوع البوست، مش على موضوع اللي بيرد */
+function buildComment(person, caption, postTopic) {
+  const targeted = keywordReplies(caption);
+  const topicPool = (postTopic && TOPICS[postTopic]) ? TOPICS[postTopic].comments : [];
+  const pool = targeted.length
+    ? targeted.concat(targeted, topicPool, COMMENT_POOL)
+    : topicPool.concat(COMMENT_POOL);
+  return styleLine(pick(pool), person, 'comment');
+}
+
+/* ---------------- أجزاء النشاط ---------------- */
+
+async function addLikes(postId, author, people) {
+  const rows = await query(
+    `SELECT u.followers_count::int AS fans,
+            COALESCE((SELECT array_agg(x.f) FROM (SELECT follower AS f FROM follows WHERE target = $1 ORDER BY random() LIMIT $2) x), '{}') AS fans_list
+     FROM users u WHERE u.username = $1`,
+    [author, MAX_LIKES_PER_POST]
+  );
+  const fans = Number(rows.rows[0] && rows.rows[0].fans) || 0;
+  const fanList = (rows.rows[0] && rows.rows[0].fans_list) || [];
+  const wanted = Math.min(MAX_LIKES_PER_POST, Math.round(fans * 0.09) + randInt(1, 7));
+  const names = fanList.slice(0, wanted);
+  while (names.length < wanted) {
+    const extra = pickFromPool(people, { exclude: author });
+    if (!extra || names.indexOf(extra.username) !== -1) break;
+    names.push(extra.username);
+  }
+  if (!names.length) return;
+  await query(
+    `INSERT INTO post_likes (post_id, username)
+     SELECT $1, name FROM unnest($2::text[]) AS name
+     ON CONFLICT DO NOTHING`,
+    [postId, names.filter((name) => name !== author)]
+  );
+}
+
+/* سلسلة ردود: حد يعلّق، صاحب البوست يرد، وحد تالت يدخل الكلام */
+async function addThread(postId, author, caption, createdAt, people, owner) {
+  const used = [];
+  const rows = [];
+  let minutes = randInt(1, 7);
+  let firstCommenter = null;
+  const count = randInt(1, 3);
+  const postTopic = owner ? owner.topic : '';
+  for (let i = 0; i < count; i += 1) {
+    const person = pickFromPool(people, { minActivity: 1, exclude: author, used: used });
+    if (!person) break;
+    used.push(person.username);
+    rows.push([postId, person.username, buildComment(person, caption, postTopic),
+      new Date(Math.min(Date.now() - 15000, createdAt.getTime() + minutes * 60000))]);
+    if (!firstCommenter) firstCommenter = person;
+    minutes += randInt(1, 5);
+  }
+  if (!rows.length) return;
+  if (firstCommenter && chance(0.6)) {
+    const line = chance(0.35) ? '@' + firstCommenter.username + ' ' + pick(REPLIES) : pick(REPLIES);
+    rows.push([postId, author, styleLine(line, owner, 'comment'),
+      new Date(Math.min(Date.now() - 5000, createdAt.getTime() + (minutes + randInt(2, 14)) * 60000))]);
+  }
+  if (firstCommenter && used.length > 1 && chance(0.4)) {
+    const other = used[1];
+    const line = chance(0.5) ? '@' + firstCommenter.username + ' ' + pick(COMMENT_POOL) : pick(COMMENT_POOL);
+    const person = people.find((row) => row.username === other) || owner;
+    rows.push([postId, other, styleLine(line, person, 'comment'),
+      new Date(Math.min(Date.now() - 4000, createdAt.getTime() + (minutes + randInt(4, 25)) * 60000))]);
+  }
+  if (firstCommenter && chance(0.07)) {
+    rows.push([postId, firstCommenter.username, '*قصدي ' + pick(COMMENT_POOL), new Date(Date.now() - randInt(5, 40) * 1000)]);
+  }
+
+  await query(
+    `INSERT INTO post_comments (post_id, username, body, created_at)
+     SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::timestamptz[])`,
+    [rows.map((row) => row[0]), rows.map((row) => row[1]), rows.map((row) => row[2]), rows.map((row) => row[3])]
+  );
+}
+
+async function addPost(person, avoid, people) {
   const id = newId('p');
   const withPhoto = chance(0.42);
   const caption = buildCaption(person, avoid);
@@ -423,103 +709,68 @@ async function addPost(person, avoid) {
   );
   if (inserted.rowCount === 0) return null;
 
-  const fans = await followersCount(person.username);
-  const likes = Math.min(MAX_LIKES_PER_POST, Math.round(fans * (0.05 + Math.random() * 0.2)) + between(2, 14));
-  if (likes > 0) {
-    await query(
-      `INSERT INTO post_likes (post_id, username)
-       SELECT $1, username FROM users WHERE username <> $2 ORDER BY random() LIMIT $3
-       ON CONFLICT DO NOTHING`,
-      [id, person.username, likes]
-    );
-  }
-
-  const comments = chance(0.75) ? between(1, 3) : 0;
-  if (comments) {
-    const commenters = await randomUsers(comments);
-    let minutes = between(0, 3);
-    for (const commenter of commenters) {
-      if (!commenter || commenter === person.username) continue;
-      const who = persona(commenter);
-      const asked = chance(0.25);
-      const when = new Date(Math.min(Date.now() - 20000, createdAt.getTime() + minutes * 60000));
-      await query(
-        `INSERT INTO post_comments (post_id, username, body, created_at)
-         VALUES ($1, $2, $3, $4)`,
-        [id, commenter, buildComment(who, asked), when]
-      );
-      minutes += between(1, 4);
-    }
-    /* صاحب المنشور بيرد على أول واحد أحيانًا */
-    if (chance(0.45)) {
-      await query(
-        `INSERT INTO post_comments (post_id, username, body, created_at)
-         VALUES ($1, $2, $3, now() - ($4::int * interval '1 minute'))`,
-        [id, person.username, pick(REPLIES), between(0, 4)]
-      );
-    }
-  }
-
-  return id;
+  await addLikes(id, person.username, people);
+  if (chance(0.78)) await addThread(id, person.username, caption, createdAt, people, person);
+  return { id: id, caption: caption };
 }
 
-async function touchExistingPost() {
+/* حد بيرجع لبوست قديم ويعمل لايك أو يعلّق */
+async function touchExistingPost(people) {
   const rows = await query(
-    `SELECT p.id, p.username FROM posts p
-     WHERE p.created_at > now() - interval '8 hours'
+    `SELECT p.id, p.username, p.caption FROM posts p
+     WHERE p.created_at > now() - interval '10 hours'
      ORDER BY random() LIMIT 1`
   );
   const post = rows.rows[0];
   if (!post) return;
-  const [fan] = await randomUsers(1);
-  if (!fan || fan === post.username) return;
-  const person = persona(fan);
-  if (chance(0.5)) {
+  const fan = pickFromPool(people, { exclude: post.username });
+  if (!fan) return;
+  if (chance(0.55)) {
     await query(
       'INSERT INTO post_likes (post_id, username) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-      [post.id, fan]
+      [post.id, fan.username]
     );
   } else {
     await query(
       'INSERT INTO post_comments (post_id, username, body) VALUES ($1, $2, $3)',
-      [post.id, fan, buildComment(person, chance(0.3))]
+      [post.id, fan.username, buildComment(fan, post.caption, (await personaOf(post.username) || {}).topic)]
     );
   }
 }
 
 /* البوتات بتتفاعل مع حساب صاحب الموقع عشان يبان إن فيه ناس حواليه */
-async function touchAdminPost(admin) {
+async function touchAdminPost(admin, people) {
   if (!admin) return;
   const rows = await query(
-    `SELECT id FROM posts WHERE username = $1 ORDER BY created_at DESC LIMIT 5`,
+    'SELECT id, caption FROM posts WHERE username = $1 ORDER BY created_at DESC LIMIT 6',
     [admin]
   );
   if (!rows.rowCount) return;
-  const post = rows.rows[Math.floor(Math.random() * rows.rowCount)];
-  const [fan] = await randomUsers(1);
+  const post = rows.rows[randInt(0, rows.rowCount - 1)];
+  const fan = pickFromPool(people, { minActivity: 1 });
   if (!fan) return;
-  const person = persona(fan);
+  const name = await displayNameOf(fan.username);
 
-  if (chance(0.55)) {
+  if (chance(0.5)) {
     await query(
       'INSERT INTO post_likes (post_id, username) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-      [post.id, fan]
+      [post.id, fan.username]
     );
     await query(
       `INSERT INTO notifications (id, username, from_user, type, body, post_id)
        VALUES ($1, $2, $3, 'like', $4, $5)`,
-      [newId('n_'), admin, fan, (await displayNameOf(fan)) + ' أعجب بمنشورك', post.id]
+      [newId('n_'), admin, fan.username, name + ' أعجب بمنشورك', post.id]
     );
   } else {
-    const text = buildComment(person, chance(0.4));
+    const body = buildComment(fan, post.caption, '');
     await query(
       'INSERT INTO post_comments (post_id, username, body) VALUES ($1, $2, $3)',
-      [post.id, fan, text]
+      [post.id, fan.username, body]
     );
     await query(
       `INSERT INTO notifications (id, username, from_user, type, body, post_id)
        VALUES ($1, $2, $3, 'comment', $4, $5)`,
-      [newId('n_'), admin, fan, (await displayNameOf(fan)) + ' رد: ' + text.slice(0, 60), post.id]
+      [newId('n_'), admin, fan.username, name + ' رد: ' + body.slice(0, 60), post.id]
     );
   }
   await query(
@@ -530,129 +781,145 @@ async function touchAdminPost(admin) {
   );
 }
 
-/* كل فترة حد جديد يتابع صاحب الموقع، ويوصله إشعار */
-async function followAdmin(admin) {
-  const [fan] = await randomUsers(1);
+/* متابعات: الناس بتتابع اللي شبهها، وحد يرد المتابعة */
+async function addFollows(people, count) {
+  const edges = [];
+  const used = [];
+  for (let i = 0; i < count; i += 1) {
+    const giver = pickFromPool(people, { used: used });
+    if (!giver) break;
+    used.push(giver.username);
+    const mate = pickFromPool(people, { topic: giver.topic, exclude: giver.username });
+    const target = mate || pickFromPool(people, { exclude: giver.username });
+    if (!target || target.username === giver.username) continue;
+    edges.push([giver.username, target.username]);
+    if (chance(0.3)) edges.push([target.username, giver.username]);
+  }
+  if (!edges.length) return;
+  await query(
+    `INSERT INTO follows (follower, target) SELECT * FROM unnest($1::text[], $2::text[]) ON CONFLICT DO NOTHING`,
+    [edges.map((edge) => edge[0]), edges.map((edge) => edge[1])]
+  );
+}
+
+async function followAdmin(admin, people) {
+  if (!admin) return;
+  const fan = pickFromPool(people, {});
   if (!fan) return;
   const added = await query(
     'INSERT INTO follows (follower, target) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING follower',
-    [fan, admin]
+    [fan.username, admin]
   );
   if (!added.rowCount) return;
   await query(
     `INSERT INTO notifications (id, username, from_user, type, body)
      VALUES ($1, $2, $3, 'follow', $4)`,
-    [newId('n_'), admin, fan, (await displayNameOf(fan)) + ' بدأ يتابعك']
+    [newId('n_'), admin, fan.username, (await displayNameOf(fan.username)) + ' بدأ يتابعك']
   );
 }
 
-async function addFollows(count) {
-  /* الانجذاب للناس المشهورة: نختار من الأكثر متابعة */
-  const targets = await query(
-    `SELECT target, count(*)::int AS n FROM follows GROUP BY target ORDER BY n DESC LIMIT 120`
-  );
-  const followers = await randomUsers(count);
-  for (const follower of followers) {
-    const target = targets.rowCount
-      ? targets.rows[Math.floor(Math.random() * targets.rowCount)].target
-      : (await randomUsers(1))[0];
-    if (!follower || !target || follower === target) continue;
-    await query(
-      'INSERT INTO follows (follower, target) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-      [follower, target]
-    );
-  }
-}
-
-async function roomChat(admin) {
-  const pair = chance(0.55) ? pick(ROOM_PAIRS) : null;
-  const speakers = await randomUsers(2);
-  if (!speakers.length) return;
-
+async function roomChat(admin, people) {
+  const used = [];
+  const first = pickFromPool(people, { minActivity: 1, used: used });
+  if (!first) return;
+  used.push(first.username);
+  const second = pickFromPool(people, { minActivity: 1, used: used });
+  const pair = chance(0.55) && second ? pick(ROOM_PAIRS) : null;
+  const rows = [];
   if (pair) {
-    const [a, b] = speakers;
-    const first = backdate(between(12, 40));
-    const second = backdate(between(2, 10));
-    await query(
-      'INSERT INTO messages (id, from_user, to_user, body, created_at) VALUES ($1, $2, $3, $4, $5)',
-      [newId('m'), a, ROOM, pair[0], first]
-    );
-    if (b && b !== a) {
-      await query(
-        'INSERT INTO messages (id, from_user, to_user, body, created_at) VALUES ($1, $2, $3, $4, $5)',
-        [newId('m'), b, ROOM, pair[1], second]
-      );
-    }
-    return;
+    rows.push([newId('m'), first.username, ROOM, styleLine(pair[0], first, 'room'), backdate(randInt(12, 40))]);
+    rows.push([newId('m'), second.username, ROOM, styleLine(pair[1], second, 'room'), backdate(randInt(2, 10))]);
+  } else {
+    let line = pick(ROOM_LINES);
+    if (admin && chance(0.18)) line = '@' + admin + ' ' + line;
+    rows.push([newId('m'), first.username, ROOM, styleLine(line, first, 'room'), backdate(randInt(1, 30))]);
   }
-
-  const [who] = speakers;
-  let line = pick(ROOM_LINES);
-  if (admin && chance(0.18)) line = '@' + admin + ' ' + line;
   await query(
-    'INSERT INTO messages (id, from_user, to_user, body, created_at) VALUES ($1, $2, $3, $4, $5)',
-    [newId('m'), who, ROOM, line, backdate(between(1, 30))]
+    `INSERT INTO messages (id, from_user, to_user, body, created_at)
+     SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::timestamptz[])`,
+    [rows.map((row) => row[0]), rows.map((row) => row[1]), rows.map((row) => row[2]), rows.map((row) => row[3]), rows.map((row) => row[4])]
   );
 }
 
-async function addStory() {
-  const [who] = await randomUsers(1);
+async function addStory(people) {
+  const who = pickFromPool(people, { minActivity: 1 });
   if (!who) return;
   await query(
-    'INSERT INTO stories (id, username, src) VALUES ($1, $2, $3)',
-    [newId('s'), who, pick(PHOTOS)]
+    `WITH ins AS (
+       INSERT INTO stories (id, username, src) VALUES ($1, $2, $3)
+     ), trim_old AS (
+       DELETE FROM stories WHERE id IN (SELECT id FROM stories ORDER BY created_at DESC OFFSET $4)
+     )
+     DELETE FROM stories WHERE created_at < now() - interval '26 hours'`,
+    [newId('s'), who.username, pick(PHOTOS), MAX_STORIES]
   );
-  await query(
-    `DELETE FROM stories WHERE id IN (
-       SELECT id FROM stories ORDER BY created_at DESC OFFSET $1
-     )`,
-    [MAX_STORIES]
-  );
-  await query(`DELETE FROM stories WHERE created_at < now() - interval '26 hours'`);
 }
 
 async function trim() {
   await query(
-    `DELETE FROM posts WHERE id IN (
-       SELECT id FROM posts ORDER BY created_at DESC, id DESC OFFSET $1
-     )`,
-    [MAX_POSTS]
-  );
-  await query(
-    `DELETE FROM messages WHERE id IN (
-       SELECT id FROM messages ORDER BY created_at DESC, id DESC OFFSET $1
-     )`,
-    [MAX_MESSAGES]
+    `DELETE FROM posts WHERE id IN (SELECT id FROM posts ORDER BY created_at DESC, id DESC OFFSET ${MAX_POSTS});
+     DELETE FROM messages WHERE id IN (SELECT id FROM messages ORDER BY created_at DESC, id DESC OFFSET ${MAX_MESSAGES});`
   );
 }
 
-/* بترجع true لو حصل نشاط في النداء ده */
-async function spawnActivity() {
-  const total = await query('SELECT count(*)::int AS n FROM users');
-  if (total.rows[0].n < 10) return false;
-  if (!(await claimTurn())) return false;
+/* ============================================================
+   الدورة: كل فترة حد بياخد الدور ويولّد دفعة نشاط صغيرة
+   ============================================================ */
 
-  const hour = new Date().getHours();
-  const weight = activityWeight(hour);
+function burstGapMinutes(weight) {
+  const base = randInt(26, 48);
+  const gap = base / Math.max(0.12, weight);
+  return Math.max(10, Math.min(230, Math.round(gap)));
+}
+
+async function spawnActivity() {
+  const now = new Date();
+  const hour = now.getHours();
+  const weight = Math.max(0.06, hourWeight(hour) * dayFactor(now));
+
+  /* الدور بيتاخد قبل الشغل، والفجوة بتطول في الهدوء */
+  if (!(await claimTurn(burstGapMinutes(weight)))) return false;
 
   try {
-    const avoid = await recentCaptions(30);
-    const admin = await adminName();
+    const results = await Promise.all([recentCaptions(30), adminName(), drawPeople(60)]);
+    const avoid = results[0];
+    const admin = results[1];
+    const people = results[2];
+    if (!people.length) return false;
 
-    /* عدد المنشورات بيتغير حسب وقت اليوم */
     const wanted = Math.max(1, Math.round(MAX_POSTS_PER_BURST * weight));
-    const posters = await randomUsers(between(1, wanted), hour >= 22 || hour < 4);
-    for (const name of posters) {
-      if (!name) continue;
-      await addPost(persona(name), avoid);
+    const posted = [];
+    const used = [];
+    for (let i = 0; i < wanted; i += 1) {
+      const person = pickFromPool(people, { minActivity: 1, used: used });
+      if (!person || isOffToday(person, now)) continue;
+      used.push(person.username);
+      const result = await addPost(person, avoid, people);
+      if (result) {
+        posted.push(result);
+        avoid.push(result.caption);
+      }
     }
 
-    if (chance(0.45)) await touchExistingPost();
-    if (admin && chance(0.3)) await touchAdminPost(admin);
-    if (chance(0.4)) await addFollows(between(1, 3));
-    if (admin && chance(0.22)) await followAdmin(admin);
-    if (chance(0.5 * weight + 0.15)) await roomChat(admin);
-    if (chance(0.3)) await addStory();
+    /* نفس الشخص بيكمل فكرته ببوست تاني بعد شوية */
+    if (posted.length && chance(0.18)) {
+      const again = pickFromPool(people, { minActivity: 1, used: used });
+      if (again && !isOffToday(again, now)) await addPost(again, avoid, people);
+    }
+
+    /* بوست اتحذف بعد دقايق — غلطة حد */
+    if (posted.length && chance(0.05)) {
+      await query('DELETE FROM posts WHERE id = $1', [posted[0].id]);
+    }
+
+    const extras = [];
+    if (chance(0.5 * weight + 0.2)) extras.push(touchExistingPost(people));
+    if (admin && chance(0.3)) extras.push(touchAdminPost(admin, people));
+    if (chance(0.35)) extras.push(addFollows(people, randInt(1, 3)));
+    if (admin && chance(0.2)) extras.push(followAdmin(admin, people));
+    if (chance(0.55 * weight + 0.1)) extras.push(roomChat(admin, people));
+    if (chance(0.3)) extras.push(addStory(people));
+    if (extras.length) await Promise.all(extras);
 
     await trim();
     return true;
@@ -661,4 +928,4 @@ async function spawnActivity() {
   }
 }
 
-module.exports = { spawnActivity, ROOM, persona, buildCaption };
+module.exports = { spawnActivity, ROOM, personaOf, buildCaption };

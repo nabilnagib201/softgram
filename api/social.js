@@ -159,7 +159,7 @@ async function people(names, current) {
             COALESCE(p.avatar_v, '') AS "avatarV",
             COALESCE(u.is_verified, false) AS verified,
             COALESCE(u.is_admin, false) AS admin,
-            (SELECT count(*)::int FROM follows f WHERE f.target = n.username) AS followers
+            COALESCE(u.followers_count, 0)::int AS followers
      FROM unnest($1::text[]) AS n(username)
      LEFT JOIN profiles p ON p.username = n.username
      LEFT JOIN users u ON u.username = n.username`,
@@ -328,14 +328,13 @@ module.exports = async (req, res) => {
                 COALESCE(p.avatar_v, '') AS "avatarV",
                 u.is_verified AS verified,
                 u.is_admin AS admin,
-                COALESCE(fc.n, 0)::int AS followers,
+                u.followers_count::int AS followers,
                 EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower = $2 AND f2.target = u.username) AS "isFollowing"
          FROM users u
          LEFT JOIN profiles p ON p.username = u.username
-         LEFT JOIN (SELECT target, count(*)::int AS n FROM follows GROUP BY target) fc ON fc.target = u.username
          WHERE ($2 = '' OR u.username <> $2)
            AND ($1 = '' OR u.username ILIKE '%' || $1 || '%' OR p.display_name ILIKE '%' || $1 || '%')
-         ORDER BY followers DESC, u.username ASC
+         ORDER BY u.followers_count DESC, u.username ASC
          LIMIT 30`,
         [term, current]
       );

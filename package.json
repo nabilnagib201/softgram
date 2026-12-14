@@ -4,6 +4,6 @@
   "description": "SoftWeb Serverless Application for Vercel",
   "main": "api/app.js",
   "dependencies": {
-    "pg": "^8.13.1"
+    "pg": "^8.23.1"
   }
 }

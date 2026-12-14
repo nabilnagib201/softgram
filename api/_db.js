@@ -183,7 +183,46 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_created_idx ON messages (created_at);
 
-/* فهارس بتخلي القراءة سريعة مع ١٦ ألف حساب */
+/* طبع كل حساب تجريبي: اهتمام وأسلوب كلام وساعة نشاط مفضلة */
+CREATE TABLE IF NOT EXISTS personas (
+  username text PRIMARY KEY,
+  topic text NOT NULL DEFAULT 'life',
+  activity smallint NOT NULL DEFAULT 0,
+  peak smallint NOT NULL DEFAULT 20,
+  tone text NOT NULL DEFAULT 'casual',
+  verbosity smallint NOT NULL DEFAULT 1,
+  typo real NOT NULL DEFAULT 0,
+  emoji smallint NOT NULL DEFAULT 1,
+  off_day smallint NOT NULL DEFAULT -1
+);
+CREATE INDEX IF NOT EXISTS personas_activity_idx ON personas (activity, topic);
+
+/* عدد المتابعين محفوظ على الحساب نفسه عشان البحث والاستكشاف يفضلوا سريعين
+   مهما زاد عدد الحسابات */
+ALTER TABLE users ADD COLUMN IF NOT EXISTS followers_count integer NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS users_followers_idx ON users (followers_count DESC);
+
+CREATE OR REPLACE FUNCTION softweb_follow_count() RETURNS trigger AS $fn$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    UPDATE users SET followers_count = followers_count + 1 WHERE username = NEW.target;
+  ELSIF TG_OP = 'DELETE' THEN
+    UPDATE users SET followers_count = GREATEST(followers_count - 1, 0) WHERE username = OLD.target;
+  END IF;
+  RETURN NULL;
+END;
+$fn$ LANGUAGE plpgsql;
+
+DO $do$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'follows_count_change') THEN
+    CREATE TRIGGER follows_count_change AFTER INSERT OR DELETE ON follows
+      FOR EACH ROW EXECUTE FUNCTION softweb_follow_count();
+  END IF;
+END;
+$do$;
+
+/* فهارس بتخلي القراءة سريعة مع أي عدد من الحسابات حساب */
 CREATE INDEX IF NOT EXISTS posts_user_created_idx ON posts (username, created_at DESC);
 CREATE INDEX IF NOT EXISTS post_likes_post_idx ON post_likes (post_id);
 CREATE INDEX IF NOT EXISTS post_comments_post_idx2 ON post_comments (post_id, created_at);
