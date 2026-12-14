@@ -35,7 +35,7 @@
 
   async function load(first) {
     try {
-      const all = await SG.api('/api/messages');
+      const all = await SG.api('/api/messages?room=' + encodeURIComponent(ROOM));
       const rows = (Array.isArray(all) ? all : []).filter((msg) => msg.to === ROOM);
       if (first) {
         renderAll(rows);
