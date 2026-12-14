@@ -97,6 +97,7 @@
       const mine = () => !!me() && me() === target;
 
       let posts = [];
+      let ownPosts = [];
       let currentTab = 'posts';
 
       const el = (id) => document.getElementById(id);
@@ -128,7 +129,7 @@
           return;
         }
 
-        const own = posts.filter((post) => post.user === target);
+        const own = ownPosts;
         el('stat-posts').textContent = own.length;
         if (!own.length) return emptyGrid(mine() ? 'لسه مفيش منشورات. ابدأ من الرئيسية.' : 'الحساب ده لسه مفيش عليه منشورات.');
         el('user-posts-grid').innerHTML = own.map(tile).join('');
@@ -211,9 +212,15 @@
         }
 
         try {
-          posts = await SG.api('/api/posts');
+          const loaded = await Promise.all([
+            SG.api('/api/posts'),
+            SG.api('/api/posts?user=' + encodeURIComponent(target))
+          ]);
+          posts = loaded[0];
+          ownPosts = loaded[1];
         } catch (err) {
           posts = [];
+          ownPosts = [];
           SG.toast('مش قادر أجيب المنشورات', 'error');
         }
 

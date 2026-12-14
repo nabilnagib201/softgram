@@ -104,10 +104,16 @@ module.exports = async (req, res) => {
     try { await spawnActivity(); } catch (err) { /* النشاط اختياري */ }
 
     const limit = Math.min(Math.max(Number(q.limit) || 100, 1), 100);
-    const rows = await query(
-      `SELECT ${POST_FIELDS} ${POST_FROM} ORDER BY p.created_at DESC, p.id DESC LIMIT $1`,
-      [limit]
-    );
+    const only = text(q.user, 24).toLowerCase();
+    const rows = only
+      ? await query(
+        `SELECT ${POST_FIELDS} ${POST_FROM} WHERE p.username = $1 ORDER BY p.created_at DESC, p.id DESC LIMIT $2`,
+        [only, limit]
+      )
+      : await query(
+        `SELECT ${POST_FIELDS} ${POST_FROM} ORDER BY p.created_at DESC, p.id DESC LIMIT $1`,
+        [limit]
+      );
     return res.status(200).json(rows.rows.map(publicPost));
   }
 
