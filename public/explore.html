@@ -155,7 +155,7 @@
         const host = document.getElementById('history-chips');
         const history = searchEngine.getHistory();
         host.innerHTML = history.map((term) =>
-          `<button class="chip" data-term="${SG.esc(term)}">${SG.esc(term)}</button>`).join('');
+          `<button class="chip" data-term="${SG.esc(term)}"><bdi>${SG.esc(term)}</bdi></button>`).join('');
       }
 
       function tile(post) {

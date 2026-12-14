@@ -97,7 +97,7 @@
         const minePost = current && post.user === current;
         const canDelete = minePost || (!!current && typeof verificationSystem !== 'undefined' && verificationSystem.isAdmin(current));
         const who = post.displayName || post.user;
-        const caption = post.caption ? SG.esc(post.caption).replace(/(#[\w\u0600-\u06FF_]+)/g, '<span class="tag">$1</span>') : '';
+        const caption = post.caption ? SG.esc(post.caption).replace(/(#[\w\u0600-\u06FF_]+)/g, '<bdi class="tag">$1</bdi>') : '';
         const total = post.commentCount != null ? Number(post.commentCount) : (post.comments || []).length;
 
         host.innerHTML = `

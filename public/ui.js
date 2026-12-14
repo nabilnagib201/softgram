@@ -118,6 +118,9 @@
     const token = SG.token.get();
     if (token) opts.headers.Authorization = 'Bearer ' + token;
     if (opts.body && typeof opts.body !== 'string') opts.body = JSON.stringify(opts.body);
+    /* قراءة دايمًا من الشبكة: من غير كاش المتصفح */
+    const method = String(opts.method || 'GET').toUpperCase();
+    if (method === 'GET' && !opts.cache) opts.cache = 'no-store';
     const res = await fetch(path, opts);
     let data = null;
     try { data = await res.json(); } catch (e) { /* ممكن يكون فاضي */ }

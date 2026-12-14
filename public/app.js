@@ -79,7 +79,7 @@
     const who = post.displayName || SG.name(post.user) || 'ضيف';
     const mine = current && post.user === current;
     const canDelete = mine || (!!current && typeof verificationSystem !== 'undefined' && verificationSystem.isAdmin(current));
-    const caption = post.caption ? SG.esc(post.caption).replace(/(#[\w\u0600-\u06FF_]+)/g, '<span class="tag">$1</span>') : '';
+    const caption = post.caption ? SG.esc(post.caption).replace(/(#[\w\u0600-\u06FF_]+)/g, '<bdi class="tag">$1</bdi>') : '';
     const alt = (post.caption || ('منشور من ' + who)).slice(0, 120);
 
     const article = document.createElement('article');
