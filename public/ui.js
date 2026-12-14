@@ -93,6 +93,11 @@
     if (typeof value === 'number') return value;
     const text = String(value).trim();
     if (text === 'الآن' || text === 'now') return Date.now();
+    // تواريخ ISO بتوقيت UTC أو بتوقيت صريح: نحترمها بدل ما نحسبها محلي
+    if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(text)) {
+      const absolute = Date.parse(text);
+      if (!isNaN(absolute)) return absolute;
+    }
     const m = text.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
     if (m) {
       return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
