@@ -1,5 +1,5 @@
 /* ============================================================
-   SoftGram — تصميم على طريقة إنستجرام
+   SoftWeb — تصميم على طريقة إنستجرام
    تخطيط إنستجرام · ألوان Soft Web (كحلي + برتقالي)
    Mobile-first · RTL · بدون أي مكتبات خارجية
    ============================================================ */
@@ -604,3 +604,19 @@ textarea.input { min-height: 74px; resize: none; line-height: 1.5; }
   .post-actions { gap: 16px; }
   .tabbar { max-width: var(--max); margin-inline: auto; border-inline: 1px solid var(--border); border-top-left-radius: 10px; border-top-right-radius: 10px; }
 }
+
+/* ---------------- SoftWeb: إضافات ---------------- */
+.profile-stats .stat-btn {
+  background: none; border: 0; padding: 0; cursor: pointer;
+  color: var(--text); text-align: center;
+}
+.profile-stats .stat-btn:hover b { text-decoration: underline; }
+.profile-bio .bio { color: var(--text); }
+.post-head a, .post-caption .who, .comment a { color: var(--text); }
+.post-media { display: block; }
+a.notif { color: var(--text); }
+a.notif:hover { background: var(--bg-soft); }
+a.notif.unread:hover { background: var(--navy-soft); }
+.modal-body .field { margin-bottom: 12px; }
+.modal-body .btn-block { margin-top: 4px; }
+.empty a.btn { display: inline-flex; }

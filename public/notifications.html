@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>SoftGram — الإشعارات</title>
+  <title>SoftWeb — الإشعارات</title>
   <meta name="theme-color" content="#ffffff">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
@@ -14,7 +14,7 @@
 
   <header class="app-header">
     <div class="bar">
-      <a class="brand" href="index.html" aria-label="SoftGram"><span class="wordmark">SoftGram</span></a>
+      <a class="brand" href="index.html" aria-label="SoftWeb"><span class="wordmark">SoftWeb</span></a>
       <div class="header-actions">
         <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
         <a class="icon-btn" href="messages.html" aria-label="الرسائل" data-icon="send"></a>
@@ -48,34 +48,44 @@
       const SG = window.SG;
       const icons = { like: 'heart', comment: 'comment', follow: 'user-plus', dm: 'send', info: 'bell' };
 
+      function hrefFor(notif) {
+        if (notif.postId) return 'post.html?id=' + encodeURIComponent(notif.postId);
+        if (notif.from) return 'profile.html?u=' + encodeURIComponent(notif.from);
+        return '#';
+      }
+
       function render() {
         const list = notificationSystem.getNotifications();
         const host = document.getElementById('notifications-list');
         document.getElementById('notif-count').textContent = list.length + ' إشعار';
 
         if (!list.length) {
-          host.innerHTML = '<div class="empty"><p>مفيش إشعارات لسه</p></div>';
+          host.innerHTML = '<div class="empty"><span class="big">' + SG.icon('bell') + '</span><p>مفيش إشعارات لسه. لما حد يعجب بمنشورك أو يعلّق أو يتابعك هتلاقيه هنا.</p></div>';
           return;
         }
 
         host.innerHTML = list.map((notif) => `
-          <div class="notif ${notif.read ? '' : 'unread'}">
+          <a class="notif ${notif.read ? '' : 'unread'}" href="${hrefFor(notif)}">
             <div class="ico">${SG.icon(icons[notif.type] || icons.info)}</div>
             <div class="grow">
               <div class="txt">${SG.esc(notif.text)}</div>
-              <div class="time">${SG.esc(SG.timeAgo(notif.timestamp))}</div>
+              <div class="time">${SG.esc(SG.timeAgo(notif.ts))}</div>
             </div>
-          </div>`).join('');
+          </a>`).join('');
       }
 
-      document.addEventListener('DOMContentLoaded', () => {
+      document.addEventListener('DOMContentLoaded', async () => {
         if (!SG.requireAuth()) return;
         render();
-        setTimeout(() => { notificationSystem.markAllAsRead(); }, 900);
+        try {
+          await SG.social.refresh();
+          render();
+        } catch (err) { /* نعرض اللي عندنا */ }
+        setTimeout(() => { notificationSystem.markAllAsRead(); render(); }, 1200);
 
-        document.getElementById('clear-all').addEventListener('click', () => {
+        document.getElementById('clear-all').addEventListener('click', async () => {
           if (!confirm('تمسح كل الإشعارات؟')) return;
-          notificationSystem.clearAll();
+          await notificationSystem.clearAll();
           render();
           SG.toast('تم مسح الإشعارات');
         });

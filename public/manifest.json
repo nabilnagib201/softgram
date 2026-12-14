@@ -1,7 +1,7 @@
 {
-  "name": "SoftGram",
-  "short_name": "SoftGram",
-  "description": "SoftGram — شارك لحظاتك مع أصدقائك",
+  "name": "SoftWeb",
+  "short_name": "SoftWeb",
+  "description": "SoftWeb — شارك لحظاتك مع أصدقائك",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",

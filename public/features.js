@@ -1,5 +1,5 @@
 /* ============================================================
-   SoftGram — المميزات والأنظمة المساعدة (features.js)
+   SoftWeb — المميزات والأنظمة المساعدة (features.js)
    يعتمد على ui.js (window.SG) للاتصال بالسيرفر والتنسيقات
    ============================================================ */
 
@@ -10,6 +10,52 @@ const readStore = (key, fallback) => {
 };
 const writeStore = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 const me = () => (SGX ? SGX.user.get() : localStorage.getItem('currentUser') || '');
+
+/* 0) طبقة السوشيال — المتابعات والإشعارات والمحفوظات والقصص على السيرفر */
+const social = (SGX.social = {
+  loaded: false,
+  data: {
+    profile: { displayName: '', bio: '' },
+    following: [],
+    followers: [],
+    saved: [],
+    notifications: [],
+    stories: {},
+    profiles: {}
+  },
+
+  async refresh() {
+    const current = me();
+    if (!current) { this.loaded = true; return this.data; }
+    try {
+      const data = await SGX.api('/api/social?action=bootstrap&user=' + encodeURIComponent(current));
+      this.data.profile = data.profile || { displayName: '', bio: '' };
+      this.data.following = data.following || [];
+      this.data.followers = data.followers || [];
+      this.data.saved = data.saved || [];
+      this.data.notifications = data.notifications || [];
+      this.data.stories = data.stories || {};
+      this.data.profiles = data.profiles || {};
+      this.loaded = true;
+    } catch (err) {
+      this.loaded = true;
+    }
+    return this.data;
+  },
+
+  async loadStories() {
+    try {
+      const data = await SGX.api('/api/social?action=stories');
+      this.data.stories = data.stories || {};
+    } catch (err) { /* مفيش نت */ }
+    return this.data.stories;
+  },
+
+  name(user) {
+    const key = String(user || '').toLowerCase();
+    return this.data.profiles[key] || key;
+  }
+});
 
 /* 1) البحث */
 class SearchEngine {
@@ -31,6 +77,13 @@ class SearchEngine {
     return results;
   }
 
+  async searchUsers(query) {
+    const q = String(query || '').trim();
+    const data = await SGX.api('/api/social?action=users&q=' + encodeURIComponent(q) +
+      '&current=' + encodeURIComponent(me()));
+    return data.users || [];
+  }
+
   addToHistory(query) {
     this.history = this.history.filter((item) => item !== query);
     this.history.unshift(query);
@@ -42,86 +95,63 @@ class SearchEngine {
   clearHistory() { this.history = []; writeStore('searchHistory', this.history); }
 }
 
-/* 2) المتابعة */
+/* 2) المتابعة — على السيرفر، فتشتغل من أي جهاز */
 class FollowSystem {
-  constructor() {
-    this.followers = readStore('followers', {});
-    this.following = readStore('following', {});
-  }
+  getFollowing() { return social.data.following || []; }
+  getFollowers() { return social.data.followers || []; }
+  isFollowing(user) { return this.getFollowing().includes(String(user || '').toLowerCase()); }
 
-  getFollowers(user) { return this.followers[user] || []; }
-  getFollowing(user) { return this.following[user] || []; }
-  isFollowing(user) { return this.getFollowing(me()).includes(user); }
-
-  follow(username) {
+  async setFollowing(user, wantFollow) {
     const current = me();
     if (!current) { SGX.toast('سجل دخولك الأول', 'error'); return false; }
-    if (current === username) { SGX.toast('مش ممكن تتابع نفسك 🙂', 'error'); return false; }
-
-    if (!this.following[current]) this.following[current] = [];
-    if (!this.followers[username]) this.followers[username] = [];
-
-    if (this.following[current].includes(username)) return false;
-    this.following[current].push(username);
-    this.followers[username].push(current);
-    this.save();
-    notificationSystem.addNotification(username, 'قام @' + current + ' بمتابعتك', 'follow');
-    return true;
+    const target = String(user || '').toLowerCase();
+    if (!target) return false;
+    if (current.toLowerCase() === target) { SGX.toast('مش ممكن تتابع نفسك 🙂', 'error'); return false; }
+    const data = await SGX.api('/api/social?action=' + (wantFollow ? 'follow' : 'unfollow'), {
+      method: 'POST', body: { current: current, target: target }
+    });
+    const list = this.getFollowing().filter((name) => name !== target);
+    if (data.isFollowing) list.push(target);
+    social.data.following = list;
+    return !!data.isFollowing;
   }
 
-  unfollow(username) {
-    const current = me();
-    this.following[current] = this.getFollowing(current).filter((u) => u !== username);
-    this.followers[username] = this.getFollowers(username).filter((u) => u !== current);
-    this.save();
-  }
-
-  toggle(username) {
-    if (this.isFollowing(username)) { this.unfollow(username); return false; }
-    return this.follow(username);
-  }
-
-  save() {
-    writeStore('followers', this.followers);
-    writeStore('following', this.following);
+  follow(user) { return this.setFollowing(user, true); }
+  unfollow(user) { return this.setFollowing(user, false); }
+  async toggle(user) {
+    return this.setFollowing(user, !this.isFollowing(user));
   }
 }
 
-/* 3) الإشعارات (محلية لكل حساب على نفس الجهاز) */
+/* 3) الإشعارات — من السيرفر */
 class NotificationSystem {
-  constructor() { this.notifications = readStore('notifications', {}); }
+  getNotifications() { return social.data.notifications || []; }
+  getUnreadCount() { return this.getNotifications().filter((note) => !note.read).length; }
 
-  addNotification(username, text, type) {
-    if (!username) return;
-    if (!this.notifications[username]) this.notifications[username] = [];
-    this.notifications[username].unshift({
-      id: 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-      text: text,
-      type: type || 'info',
-      read: false,
-      timestamp: new Date().toISOString()
-    });
-    if (this.notifications[username].length > 60) this.notifications[username].pop();
-    writeStore('notifications', this.notifications);
+  async refresh() {
+    if (!me()) return [];
+    const data = await SGX.api('/api/social?action=notifications&user=' + encodeURIComponent(me()));
+    social.data.notifications = data.notifications || [];
     if (SGX) SGX.refreshBadges();
+    return social.data.notifications;
   }
 
-  getNotifications(username) { return this.notifications[username || me()] || []; }
-  getUnreadCount(username) { return this.getNotifications(username).filter((n) => !n.read).length; }
-
-  markAsRead(username) {
-    const key = username || me();
-    (this.notifications[key] || []).forEach((n) => { n.read = true; });
-    writeStore('notifications', this.notifications);
+  async markAllAsRead() {
+    if (!me()) return;
+    this.getNotifications().forEach((note) => { note.read = true; });
     if (SGX) SGX.refreshBadges();
+    try { await SGX.api('/api/social?action=read', { method: 'POST', body: { current: me() } }); }
+    catch (err) { /* يحاول تاني بعدين */ }
   }
-  markAllAsRead() { this.markAsRead(); }
 
-  clearAll(username) {
-    const key = username || me();
-    this.notifications[key] = [];
-    writeStore('notifications', this.notifications);
+  markAsRead() { return this.markAllAsRead(); }
+
+  async clearAll() {
+    if (!me()) return;
+    social.data.notifications = [];
     if (SGX) SGX.refreshBadges();
+    try { await SGX.api('/api/social?action=clear-notifications', { method: 'POST', body: { current: me() } }); }
+    catch (err) { /* تجاهل */ }
   }
 }
 
@@ -190,14 +220,15 @@ class ExportSystem {
     const backup = {
       exportedAt: new Date().toISOString(),
       posts: posts,
-      following: readStore('following', {}),
+      following: social.data.following,
+      saved: social.data.saved,
       activities: readStore('activities', [])
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'softgram-backup-' + Date.now() + '.json';
+    link.download = 'softweb-backup-' + Date.now() + '.json';
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -205,42 +236,44 @@ class ExportSystem {
   }
 }
 
-/* 9) المحفوظات */
+/* 9) المحفوظات — على السيرفر */
 class SaveSystem {
-  constructor() { this.savedIds = readStore('savedPosts', []); }
-  toggleSave(postId) {
-    if (this.savedIds.includes(postId)) this.savedIds = this.savedIds.filter((id) => id !== postId);
-    else this.savedIds.push(postId);
-    writeStore('savedPosts', this.savedIds);
-    return this.savedIds.includes(postId);
+  getSavedIds() { return social.data.saved || []; }
+  isSaved(postId) { return this.getSavedIds().includes(String(postId)); }
+
+  async toggleSave(postId) {
+    if (!me()) { SGX.toast('سجل دخولك الأول', 'error'); return false; }
+    const data = await SGX.api('/api/social?action=save', {
+      method: 'POST', body: { current: me(), postId: String(postId) }
+    });
+    social.data.saved = data.savedIds || [];
+    return !!data.saved;
   }
-  isSaved(postId) { return this.savedIds.includes(postId); }
 }
 
-/* 10) القصص اليومية */
+/* 10) القصص اليومية — على السيرفر، فبتظهر لكل الناس */
 class StoriesSystem {
-  constructor() { this.stories = readStore('stories', {}); }
-
-  addStory(imageSrc) {
-    const user = me() || 'ضيف';
-    if (!this.stories[user]) this.stories[user] = [];
-    this.stories[user].push({ id: 'st_' + Date.now(), src: imageSrc, timestamp: Date.now() });
-    this.save();
-    if (typeof activityLogger !== 'undefined') activityLogger.logActivity('story', 'قصة جديدة');
-  }
-
   getActiveStories() {
+    const all = social.data.stories || {};
     const day = 24 * 60 * 60 * 1000;
     const now = Date.now();
-    Object.keys(this.stories).forEach((user) => {
-      this.stories[user] = this.stories[user].filter((s) => now - s.timestamp < day);
-      if (!this.stories[user].length) delete this.stories[user];
+    const out = {};
+    Object.keys(all).forEach((user) => {
+      const items = (all[user] || []).filter((story) => now - Number(story.ts || 0) < day);
+      if (items.length) out[user] = items;
     });
-    this.save();
-    return this.stories;
+    return out;
   }
 
-  save() { writeStore('stories', this.stories); }
+  async addStory(imageSrc) {
+    const user = me();
+    if (!user) return null;
+    const data = await SGX.api('/api/social?action=story', {
+      method: 'POST', body: { current: user, src: imageSrc }
+    });
+    social.data.stories = data.stories || social.data.stories;
+    return data.story;
+  }
 }
 
 /* 11) مؤشر الكتابة */
@@ -352,17 +385,8 @@ class TrendingSystem {
 
 class RecommendationSystem {
   async getRecommendedUsers() {
-    const posts = await SGX.api('/api/posts');
-    const current = me();
-    const counts = {};
-    posts.forEach((post) => {
-      if (!post.user || post.user === current) return;
-      counts[post.user] = (counts[post.user] || 0) + 1;
-    });
-    ['admin', 'nabil'].forEach((seed) => {
-      if (seed !== current && !counts[seed]) counts[seed] = 1;
-    });
-    return Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    const data = await SGX.api('/api/social?action=users&current=' + encodeURIComponent(me()));
+    return (data.users || []).slice(0, 8);
   }
 }
 

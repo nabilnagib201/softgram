@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>منشور · SoftWeb</title>
+  <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png" sizes="192x192">
+  <link rel="stylesheet" href="style.css">
+  <script>document.documentElement.dataset.theme = localStorage.getItem('sg_theme') || 'light';</script>
+</head>
+<body>
+
+  <header class="app-header">
+    <div class="bar">
+      <a class="icon-btn" href="index.html" aria-label="رجوع" data-icon="back"></a>
+      <a class="brand" href="index.html" aria-label="SoftWeb"><span class="wordmark">SoftWeb</span></a>
+      <div class="header-actions">
+        <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" id="post-host">
+    <div class="skeleton skeleton-post"></div>
+  </main>
+
+  <nav class="tabbar" aria-label="التنقل الرئيسي">
+    <a href="index.html" data-nav data-icon="home" data-icon-fill="home-fill"><span class="sr-only">الرئيسية</span></a>
+    <a href="explore.html" data-nav data-icon="search"><span class="sr-only">اكتشاف</span></a>
+    <a href="index.html#post-caption" class="tab-add" data-icon="plus-square"><span class="sr-only">نشر</span></a>
+    <a href="chat.html" data-nav data-icon="reels"><span class="sr-only">الغرفة العامة</span></a>
+    <a href="profile.html" data-nav class="tab-profile"><span class="tab-avatar" data-me-avatar>?</span><span class="sr-only">حسابي</span></a>
+  </nav>
+
+  <script src="icons.js"></script>
+  <script src="ui.js"></script>
+  <script src="features.js"></script>
+  <script>
+    (function () {
+      const SG = window.SG;
+      const me = () => SG.user.get();
+      const id = new URLSearchParams(location.search).get('id') || '';
+      const host = document.getElementById('post-host');
+      let post = null;
+
+      const profileHref = (user) => 'profile.html?u=' + encodeURIComponent(user || '');
+
+      function commentsHtml(comments) {
+        if (!comments || !comments.length) return '<span class="empty-comments">كن أول واحد يعلّق.</span>';
+        return comments.map((c) => `
+          <div class="comment">
+            <a class="avatar avatar-sm" href="${profileHref(c.user)}">${SG.esc(SG.initial(c.user))}</a>
+            <div class="txt"><a href="${profileHref(c.user)}"><strong>${SG.esc(c.user)}</strong></a> ${SG.esc(c.text)}</div>
+          </div>`).join('');
+      }
+
+      function render() {
+        const current = me();
+        const liked = current && Array.isArray(post.likes) && post.likes.includes(current);
+        const saved = typeof saveSystem !== 'undefined' && saveSystem.isSaved(post.id);
+        const badge = typeof verificationSystem !== 'undefined' ? verificationSystem.getBadgeHtml(post.user) : '';
+        const mine = current && post.user === current;
+
+        host.innerHTML = `
+          <article class="post" data-post-id="${SG.esc(post.id)}">
+            <header class="post-head">
+              <a class="avatar" href="${profileHref(post.user)}">${SG.esc(SG.initial(post.user))}</a>
+              <div class="post-user grow">
+                <a class="truncate" href="${profileHref(post.user)}"><strong>${SG.esc(post.user)} ${badge}</strong></a>
+                <small>${SG.esc(SG.timeAgo(post.timestamp))}</small>
+              </div>
+              ${mine ? `<button class="icon-btn" data-delete aria-label="حذف المنشور">${SG.icon('more')}</button>` : ''}
+            </header>
+            ${post.src ? `<div class="post-media"><img src="${SG.esc(post.src)}" alt="منشور"></div>` : ''}
+            <div class="post-actions">
+              <button class="icon-btn${liked ? ' liked' : ''}" data-like aria-pressed="${!!liked}" aria-label="إعجاب">
+                <span class="heart">${SG.icon(liked ? 'heart-fill' : 'heart')}</span>
+              </button>
+              <button class="icon-btn" data-focus-comment aria-label="تعليق">${SG.icon('comment')}</button>
+              <button class="icon-btn" data-share aria-label="مشاركة">${SG.icon('share')}</button>
+              <button class="icon-btn save-btn${saved ? ' saved' : ''}" data-save aria-pressed="${!!saved}" aria-label="حفظ المنشور">${SG.icon(saved ? 'bookmark-fill' : 'bookmark')}</button>
+            </div>
+            <div class="post-likes">${SG.likesLabel(Array.isArray(post.likes) ? post.likes.length : 0)}</div>
+            ${post.caption ? `<p class="post-caption"><a class="who" href="${profileHref(post.user)}">${SG.esc(post.user)}</a>${SG.esc(post.caption)}</p>` : ''}
+            <div class="post-time">${SG.esc(SG.timeAgo(post.timestamp))}</div>
+            <div class="comments" data-comments>${commentsHtml(post.comments)}</div>
+            <form class="comment-form" data-comment-form>
+              <input class="input" type="text" placeholder="أضف تعليقًا..." maxlength="300" autocomplete="off">
+              <button class="btn btn-link" type="submit">نشر</button>
+            </form>
+          </article>`;
+      }
+
+      async function load() {
+        if (!id) {
+          host.innerHTML = '<div class="empty"><p>الرابط ده ناقص.</p><a class="btn btn-ghost top-gap" href="index.html">الرئيسية</a></div>';
+          return;
+        }
+        try {
+          post = await SG.api('/api/posts?id=' + encodeURIComponent(id));
+          render();
+        } catch (err) {
+          host.innerHTML = '<div class="empty"><p>المنشور مش موجود أو اتحذف.</p><a class="btn btn-ghost top-gap" href="index.html">الرئيسية</a></div>';
+        }
+      }
+
+      function needLogin() {
+        if (me()) return true;
+        SG.toast('سجل دخولك الأول عشان تتفاعل', 'error');
+        return false;
+      }
+
+      document.addEventListener('DOMContentLoaded', async () => {
+        if (me()) await SG.social.refresh();
+        await load();
+
+        host.addEventListener('click', async (event) => {
+          if (!post) return;
+
+          if (event.target.closest('[data-delete]')) {
+            if (!confirm('تحذف المنشور ده؟')) return;
+            try {
+              await SG.api('/api/posts?id=' + encodeURIComponent(post.id) + '&user=' + encodeURIComponent(me()), { method: 'DELETE' });
+              SG.toast('تم حذف المنشور');
+              setTimeout(() => { location.href = 'index.html'; }, 600);
+            } catch (err) { SG.toast(err.message, 'error'); }
+            return;
+          }
+
+          if (event.target.closest('[data-like]')) {
+            if (!needLogin()) return;
+            try {
+              const data = await SG.api('/api/posts?action=like&postId=' + encodeURIComponent(post.id), {
+                method: 'POST', body: { currentUser: me() }
+              });
+              post.likes = data.isLiked
+                ? (post.likes || []).concat([me()])
+                : (post.likes || []).filter((name) => name !== me());
+              render();
+            } catch (err) { SG.toast(err.message, 'error'); }
+            return;
+          }
+
+          if (event.target.closest('[data-focus-comment]')) {
+            const input = host.querySelector('[data-comment-form] input');
+            if (input) input.focus();
+            return;
+          }
+
+          if (event.target.closest('[data-save]')) {
+            if (!needLogin()) return;
+            try {
+              const on = await saveSystem.toggleSave(post.id);
+              const btn = host.querySelector('[data-save]');
+              btn.classList.toggle('saved', on);
+              btn.innerHTML = SG.icon(on ? 'bookmark-fill' : 'bookmark');
+              SG.toast(on ? 'تم حفظ المنشور' : 'تم إلغاء الحفظ');
+            } catch (err) { SG.toast(err.message, 'error'); }
+            return;
+          }
+
+          if (event.target.closest('[data-share]')) {
+            const url = location.origin + '/post.html?id=' + encodeURIComponent(post.id);
+            try {
+              if (navigator.share) await navigator.share({ title: 'SoftWeb', url: url });
+              else { await navigator.clipboard.writeText(url); SG.toast('تم نسخ الرابط 🔗'); }
+              SG.api('/api/posts?action=share&postId=' + encodeURIComponent(post.id), { method: 'POST' }).catch(() => {});
+            } catch (err) { /* المستخدم قفل المشاركة */ }
+          }
+        });
+
+        host.addEventListener('submit', async (event) => {
+          const form = event.target.closest('[data-comment-form]');
+          if (!form || !post) return;
+          event.preventDefault();
+          if (!needLogin()) return;
+          const input = form.querySelector('input');
+          const text = input.value.trim();
+          if (!text) return;
+          try {
+            const data = await SG.api('/api/posts?action=comment&postId=' + encodeURIComponent(post.id), {
+              method: 'POST', body: { currentUser: me(), text: text }
+            });
+            post.comments = data.comments;
+            input.value = '';
+            render();
+            SG.toast('تم إضافة التعليق');
+          } catch (err) { SG.toast(err.message, 'error'); }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,8 +1,10 @@
 // ============================================================
-// SoftGram — المنشورات (api/posts.js)
+// SoftWeb — المنشورات (api/posts.js)
 // المنشورات محفوظة في ذاكرة السيرفر (بتترجع للبيانات الأولية
 // لما السيرفر يعيد التشغيل) — محتاجة قاعدة بيانات للحفظ الدائم.
 // ============================================================
+
+const { notify } = require('./_db');
 
 const MAX_IMAGE_CHARS = 3800000; // ~2.8 ميجا بعد فك الترميز
 const MAX_POSTS = 300;
@@ -35,7 +37,7 @@ function seed() {
       id: 'post_1',
       user: 'admin',
       src: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=900&q=80',
-      caption: 'التصميم الجديد الفخم لـ SoftGram 🌟',
+      caption: 'التصميم الجديد الفخم لـ SoftWeb 🌟',
       likes: [],
       comments: [{ user: 'nabil', text: 'استايل رائع جدًا!', timestamp: '2026-07-04T18:30:15.000Z' }],
       sharesCount: 0,
@@ -92,6 +94,12 @@ module.exports = async (req, res) => {
 
   /* ---------- قراءة ---------- */
   if (req.method === 'GET') {
+    const id = String(query.id || '');
+    if (id) {
+      const one = list.find((item) => item.id === id);
+      if (!one) return res.status(404).json({ error: 'المنشور غير موجود' });
+      return res.status(200).json(publicPost(one));
+    }
     const limit = Math.min(Math.max(Number(query.limit) || list.length, 1), 100);
     const sorted = list.slice().sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
     return res.status(200).json(sorted.slice(0, limit).map(publicPost));
@@ -153,6 +161,14 @@ module.exports = async (req, res) => {
     if (!Array.isArray(post.likes)) post.likes = [];
     const at = post.likes.indexOf(currentUser);
     if (at === -1) post.likes.push(currentUser); else post.likes.splice(at, 1);
+    if (at === -1) {
+      notify(post.user, {
+        from: currentUser,
+        type: 'like',
+        text: '@' + currentUser + ' أعجب بمنشورك',
+        postId: post.id
+      });
+    }
     return res.status(200).json({ success: true, likesCount: post.likes.length, isLiked: at === -1 });
   }
 
@@ -163,6 +179,12 @@ module.exports = async (req, res) => {
     if (!comment) return res.status(400).json({ error: 'اكتب التعليق الأول' });
     if (!Array.isArray(post.comments)) post.comments = [];
     post.comments.push({ user: currentUser, text: comment, timestamp: new Date().toISOString() });
+    notify(post.user, {
+      from: currentUser,
+      type: 'comment',
+      text: '@' + currentUser + ' علّق: ' + comment.slice(0, 80),
+      postId: post.id
+    });
     return res.status(200).json({ success: true, comments: post.comments });
   }
 

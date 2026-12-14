@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>SoftGram — البحث</title>
+  <title>SoftWeb — البحث</title>
   <meta name="theme-color" content="#ffffff">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
@@ -14,7 +14,7 @@
 
   <header class="app-header">
     <div class="bar">
-      <a class="brand" href="index.html" aria-label="SoftGram"><span class="wordmark">SoftGram</span></a>
+      <a class="brand" href="index.html" aria-label="SoftWeb"><span class="wordmark">SoftWeb</span></a>
       <div class="header-actions">
         <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
         <a class="icon-btn" href="messages.html" aria-label="الرسائل" data-icon="send"></a>
@@ -28,7 +28,7 @@
       <div class="search-wrap">
         <div class="search-field">
           <span data-icon="search" data-icon-size="16"></span>
-          <input id="search-input" type="search" placeholder="ابحث" autocomplete="off" aria-label="بحث">
+          <input id="search-input" type="search" placeholder="ابحث عن ناس أو منشورات" autocomplete="off" aria-label="بحث">
         </div>
       </div>
     </form>
@@ -37,6 +37,7 @@
 
     <section id="results-card" hidden>
       <h2 class="section-title">نتائج البحث</h2>
+      <div id="search-people"></div>
       <div id="search-results"></div>
     </section>
 
@@ -69,6 +70,21 @@
       const SG = window.SG;
       const user = () => SG.user.get();
 
+      function personRow(person) {
+        const name = person.displayName || person.user;
+        return `
+          <div class="list-row">
+            <a class="avatar" href="profile.html?u=${encodeURIComponent(person.user)}">${SG.esc(SG.initial(name))}</a>
+            <div class="meta grow">
+              <a href="profile.html?u=${encodeURIComponent(person.user)}"><strong>${SG.esc(name)}</strong></a>
+              <div class="muted">@${SG.esc(person.user)} · ${person.followers} متابِع</div>
+            </div>
+            <button class="btn btn-sm ${person.isFollowing ? 'btn-ghost' : 'btn-gold'}" data-follow="${SG.esc(person.user)}">
+              ${person.isFollowing ? 'متابع' : 'متابعة'}
+            </button>
+          </div>`;
+      }
+
       function renderResults(posts, emptyText) {
         const host = document.getElementById('search-results');
         if (!posts.length) {
@@ -76,7 +92,7 @@
           return;
         }
         host.innerHTML = posts.map((post) => `
-          <a class="list-row" href="index.html#post-${SG.esc(post.id)}">
+          <a class="list-row" href="post.html?id=${encodeURIComponent(post.id)}">
             <div class="avatar">${SG.esc(SG.initial(post.user))}</div>
             <div class="meta grow">
               <strong>${SG.esc(post.user)}</strong>
@@ -89,10 +105,15 @@
       async function runSearch(term) {
         const card = document.getElementById('results-card');
         card.hidden = false;
+        document.getElementById('search-people').innerHTML = '';
         document.getElementById('search-results').innerHTML = '<div class="skeleton" style="height:56px;margin:6px 14px"></div>';
         try {
-          const posts = await searchEngine.search(term);
-          renderResults(posts, 'مفيش نتائج لـ "' + term + '"');
+          const [people, posts] = await Promise.all([
+            searchEngine.searchUsers(term),
+            searchEngine.search(term)
+          ]);
+          document.getElementById('search-people').innerHTML = people.map(personRow).join('');
+          renderResults(posts, 'مفيش منشورات فيها "' + term + '"');
           renderHistory();
         } catch (err) {
           SG.toast(err.message, 'error');
@@ -110,7 +131,7 @@
         const likes = Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0;
         const comments = (post.comments || []).length;
         return `
-          <a class="tile" href="index.html#post-${SG.esc(post.id)}">
+          <a class="tile" href="post.html?id=${encodeURIComponent(post.id)}">
             ${post.src
               ? `<img src="${SG.esc(post.src)}" alt="منشور" loading="lazy">`
               : `<div class="tile-text">${SG.esc((post.caption || 'منشور').slice(0, 60))}</div>`}
@@ -136,24 +157,17 @@
             : '<p class="muted">اكتب #هاشتاغ في منشوراتك وهتلاقيه هنا</p>';
 
           const users = await recommendations.getRecommendedUsers();
-          document.getElementById('recommended-users').innerHTML = users.length ? users.map((name) => {
-            const following = followSystem.isFollowing(name);
-            return `
-              <div class="list-row">
-                <div class="avatar">${SG.esc(SG.initial(name))}</div>
-                <div class="meta grow"><strong>${SG.esc(name)}</strong></div>
-                <button class="btn btn-sm ${following ? 'btn-ghost' : 'btn-gold'}" data-follow="${SG.esc(name)}">
-                  ${following ? 'متابع' : 'متابعة'}
-                </button>
-              </div>`;
-          }).join('') : '<p class="muted" style="padding:0 14px">مفيش اقتراحات دلوقتي</p>';
+          document.getElementById('recommended-users').innerHTML = users.length
+            ? users.map(personRow).join('')
+            : '<p class="muted" style="padding:0 14px">مفيش اقتراحات دلوقتي</p>';
         } catch (err) {
           SG.toast(err.message, 'error');
         }
       }
 
-      document.addEventListener('DOMContentLoaded', () => {
+      document.addEventListener('DOMContentLoaded', async () => {
         renderHistory();
+        if (user()) await SG.social.refresh();
         loadPanels();
 
         document.getElementById('search-form').addEventListener('submit', (event) => {
@@ -162,7 +176,7 @@
           if (term) runSearch(term);
         });
 
-        document.body.addEventListener('click', (event) => {
+        document.body.addEventListener('click', async (event) => {
           const chip = event.target.closest('[data-term]');
           if (chip) {
             document.getElementById('search-input').value = chip.dataset.term;
@@ -172,12 +186,18 @@
           const follow = event.target.closest('[data-follow]');
           if (follow) {
             if (!user()) { SG.toast('سجل دخولك الأول', 'error'); return; }
-            const name = follow.dataset.follow;
-            const nowFollowing = followSystem.toggle(name);
-            follow.textContent = nowFollowing ? 'متابع' : 'متابعة';
-            follow.classList.toggle('btn-gold', nowFollowing);
-            follow.classList.toggle('btn-ghost', !nowFollowing);
-            SG.toast(nowFollowing ? 'بقيت تتابع ' + name : 'لغيت متابعة ' + name);
+            follow.disabled = true;
+            try {
+              const nowFollowing = await followSystem.toggle(follow.dataset.follow);
+              follow.textContent = nowFollowing ? 'متابع' : 'متابعة';
+              follow.classList.toggle('btn-gold', !nowFollowing);
+              follow.classList.toggle('btn-ghost', nowFollowing);
+              SG.toast(nowFollowing ? 'بقيت تتابع ' + follow.dataset.follow : 'لغيت متابعة ' + follow.dataset.follow);
+            } catch (err) {
+              SG.toast(err.message, 'error');
+            } finally {
+              follow.disabled = false;
+            }
           }
         });
       });

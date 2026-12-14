@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>SoftGram — حسابي</title>
+  <title>SoftWeb — حسابي</title>
   <meta name="theme-color" content="#ffffff">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192">
@@ -14,7 +14,7 @@
 
   <header class="app-header">
     <div class="bar">
-      <a class="brand" href="index.html" aria-label="SoftGram"><span class="wordmark">SoftGram</span></a>
+      <a class="brand" href="index.html" aria-label="SoftWeb"><span class="wordmark">SoftWeb</span></a>
       <div class="header-actions">
         <a class="icon-btn" href="notifications.html" aria-label="الإشعارات" data-icon="heart"><span class="dot hidden" data-badge></span></a>
         <a class="icon-btn" href="messages.html" aria-label="الرسائل" data-icon="send"></a>
@@ -28,30 +28,31 @@
       <div class="avatar avatar-lg" id="profile-avatar">?</div>
       <div class="profile-stats">
         <div class="stat"><b id="stat-posts">0</b><span>منشور</span></div>
-        <div class="stat"><b id="stat-followers">0</b><span>متابِع</span></div>
-        <div class="stat"><b id="stat-following">0</b><span>يتابع</span></div>
+        <button class="stat stat-btn" id="open-followers"><b id="stat-followers">0</b><span>متابِع</span></button>
+        <button class="stat stat-btn" id="open-following"><b id="stat-following">0</b><span>يتابع</span></button>
       </div>
     </section>
 
     <div class="profile-bio">
       <h2 id="profile-name" class="truncate">مستخدم</h2>
       <div class="username" id="profile-username">user</div>
-      <p class="bio muted">SoftGram · حساب شخصي</p>
+      <p class="bio" id="profile-bio-text">لا يوجد بايو لسه.</p>
     </div>
 
-    <div class="profile-actions">
+    <div class="profile-actions" id="profile-actions">
+      <button class="btn btn-gold" id="edit-btn">تعديل البروفايل</button>
       <button class="btn btn-ghost" id="export-btn">نسخة احتياطية</button>
-      <button class="btn btn-ghost" id="theme-btn">تغيير الوضع</button>
-      <button class="btn btn-ghost" id="logout-btn">تسجيل الخروج</button>
+      <button class="btn btn-ghost" id="logout-btn">خروج</button>
     </div>
 
     <div class="profile-tabs" role="tablist">
-      <button class="tab active" role="tab" aria-selected="true" data-icon="grid" data-icon-size="22"><span class="sr-only">المنشورات</span></button>
-      <button class="tab" role="tab" aria-selected="false" data-icon="bookmark" data-icon-size="22"><span class="sr-only">المحفوظات</span></button>
-      <button class="tab" role="tab" aria-selected="false" data-icon="user" data-icon-size="22"><span class="sr-only">المتابعون</span></button>
+      <button class="tab active" role="tab" aria-selected="true" data-tab="posts" data-icon="grid" data-icon-size="22"><span class="sr-only">المنشورات</span></button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="saved" data-icon="bookmark" data-icon-size="22"><span class="sr-only">المحفوظات</span></button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="followers" data-icon="user" data-icon-size="22"><span class="sr-only">المتابعون</span></button>
     </div>
 
     <div class="grid" id="user-posts-grid"></div>
+    <div id="people-panel" class="hidden"></div>
   </main>
 
   <nav class="tabbar" aria-label="التنقل الرئيسي">
@@ -62,65 +63,252 @@
     <a href="profile.html" data-nav class="tab-profile"><span class="tab-avatar" data-me-avatar>?</span><span class="sr-only">حسابي</span></a>
   </nav>
 
+  <div class="modal" id="edit-modal" role="dialog" aria-modal="true" aria-label="تعديل البروفايل">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>تعديل البروفايل</h3>
+        <button class="icon-btn" id="close-edit" aria-label="إغلاق" data-icon="close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="edit-name">الاسم الظاهر</label>
+          <input class="input" id="edit-name" maxlength="32" placeholder="اسمك اللي يظهر للناس">
+        </div>
+        <div class="field">
+          <label for="edit-bio">البايو</label>
+          <textarea class="input" id="edit-bio" maxlength="160" placeholder="اكتب عن نفسك في سطرين"></textarea>
+        </div>
+        <button class="btn btn-gold btn-block" id="save-profile" type="button">حفظ</button>
+      </div>
+    </div>
+  </div>
+
   <script src="icons.js"></script>
   <script src="ui.js"></script>
   <script src="features.js"></script>
   <script>
     (function () {
       const SG = window.SG;
-      const me = () => SG.user.get();
+      const me = () => (SG.user.get() || '').toLowerCase();
+      const params = new URLSearchParams(location.search);
+      const target = (params.get('u') || SG.user.get() || '').toLowerCase();
+      const mine = () => !!me() && me() === target;
 
-      async function load() {
-        const current = me();
-        document.getElementById('profile-name').textContent = current;
-        const uname = document.getElementById('profile-username');
-        uname.textContent = current;
-        uname.classList.toggle('hidden', current.trim().toLowerCase() === (document.getElementById('profile-name').textContent || '').trim().toLowerCase());
-        document.getElementById('profile-avatar').textContent = SG.initial(current);
+      let posts = [];
+      let currentTab = 'posts';
 
-        document.getElementById('stat-followers').textContent = followSystem.getFollowers(current).length;
-        document.getElementById('stat-following').textContent = followSystem.getFollowing(current).length;
+      const el = (id) => document.getElementById(id);
 
-        const grid = document.getElementById('user-posts-grid');
-        grid.innerHTML = '<div class="skeleton tile"></div><div class="skeleton tile"></div><div class="skeleton tile"></div>';
+      function tile(post) {
+        const likes = Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0;
+        return `
+          <a class="tile" href="post.html?id=${encodeURIComponent(post.id)}">
+            ${post.src
+              ? `<img src="${SG.esc(post.src)}" alt="منشور" loading="lazy">`
+              : `<div class="tile-text">${SG.esc((post.caption || 'منشور').slice(0, 50))}</div>`}
+            <span class="overlay">${likes} إعجاب · ${(post.comments || []).length} تعليق</span>
+          </a>`;
+      }
+
+      function emptyGrid(text) {
+        el('user-posts-grid').innerHTML = '<div class="empty" style="grid-column:1/-1"><p>' + SG.esc(text) + '</p></div>';
+      }
+
+      function renderPosts(which) {
+        el('people-panel').classList.add('hidden');
+        el('user-posts-grid').classList.remove('hidden');
+
+        if (which === 'saved') {
+          const ids = saveSystem.getSavedIds();
+          const saved = posts.filter((post) => ids.includes(post.id));
+          if (!saved.length) return emptyGrid('مفيش منشورات محفوظة لسه. اضغط أيقونة الحفظ على أي منشور.');
+          el('user-posts-grid').innerHTML = saved.map(tile).join('');
+          return;
+        }
+
+        const own = posts.filter((post) => post.user === target);
+        el('stat-posts').textContent = own.length;
+        if (!own.length) return emptyGrid(mine() ? 'لسه مفيش منشورات. ابدأ من الرئيسية.' : 'الحساب ده لسه مفيش عليه منشورات.');
+        el('user-posts-grid').innerHTML = own.map(tile).join('');
+      }
+
+      function personRow(user) {
+        const name = user.displayName && user.displayName !== user.user ? user.displayName : user.user;
+        const following = user.isFollowing;
+        return `
+          <div class="list-row">
+            <a class="avatar" href="profile.html?u=${encodeURIComponent(user.user)}">${SG.esc(SG.initial(name))}</a>
+            <div class="meta grow">
+              <a href="profile.html?u=${encodeURIComponent(user.user)}"><strong>${SG.esc(name)}</strong></a>
+              <div class="muted">@${SG.esc(user.user)} · ${user.followers} متابِع</div>
+            </div>
+            ${user.user === me() ? '<span class="muted">أنت</span>' : `
+            <button class="btn btn-sm ${following ? 'btn-ghost' : 'btn-gold'}" data-follow="${SG.esc(user.user)}">
+              ${following ? 'متابع' : 'متابعة'}
+            </button>`}
+          </div>`;
+      }
+
+      async function renderPeople(kind) {
+        el('user-posts-grid').classList.add('hidden');
+        const panel = el('people-panel');
+        panel.classList.remove('hidden');
+        panel.innerHTML = '<div class="skeleton" style="height:56px;margin:8px 14px"></div>';
         try {
-          const posts = await SG.api('/api/posts');
-          const mine = posts.filter((post) => post.user === current);
-          document.getElementById('stat-posts').textContent = mine.length;
-
-          if (!mine.length) {
-            grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>لسه مفيش منشورات. ابدأ من الرئيسية.</p></div>';
-            return;
-          }
-          grid.innerHTML = mine.map((post) => {
-            const likes = Array.isArray(post.likes) ? post.likes.length : Number(post.likes) || 0;
-            return `
-              <a class="tile" href="index.html#post-${SG.esc(post.id)}">
-                ${post.src
-                  ? `<img src="${SG.esc(post.src)}" alt="منشور" loading="lazy">`
-                  : `<div class="tile-text">${SG.esc((post.caption || 'منشور').slice(0, 50))}</div>`}
-                <span class="overlay">${likes} إعجاب · ${(post.comments || []).length} تعليق</span>
-              </a>`;
-          }).join('');
+          const data = await SG.api('/api/social?action=' + kind + '&user=' + encodeURIComponent(target) +
+            '&current=' + encodeURIComponent(me()));
+          const users = data.users || [];
+          panel.innerHTML = users.length
+            ? users.map(personRow).join('')
+            : '<div class="empty"><p>' + (kind === 'followers' ? 'مفيش متابعين لسه' : 'الحساب ده مش بيتابع حد لسه') + '</p></div>';
         } catch (err) {
-          grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>' + SG.esc(err.message) + '</p></div>';
+          panel.innerHTML = '<div class="empty"><p>' + SG.esc(err.message) + '</p></div>';
         }
       }
 
+      function switchTab(name) {
+        currentTab = name;
+        SG.qsa('.profile-tabs .tab').forEach((tab) => {
+          const on = tab.dataset.tab === name;
+          tab.classList.toggle('active', on);
+          tab.setAttribute('aria-selected', String(on));
+        });
+        if (name === 'followers' || name === 'following') renderPeople(name);
+        else renderPosts(name);
+      }
+
+      async function load() {
+        if (!target) { SG.requireAuth(); return; }
+
+        el('profile-avatar').textContent = SG.initial(target);
+        el('profile-name').textContent = target;
+        el('profile-username').textContent = '@' + target;
+
+        if (mine()) await SG.social.refresh();
+
+        try {
+          const info = await SG.api('/api/social?action=profile&user=' + encodeURIComponent(target) +
+            '&current=' + encodeURIComponent(me()));
+          const name = info.profile.displayName || target;
+          el('profile-name').textContent = name;
+          el('profile-username').textContent = '@' + target;
+          el('profile-bio-text').textContent = info.profile.bio || (mine() ? 'ضيف بايو من "تعديل البروفايل".' : 'مفيش بايو.');
+          el('stat-followers').textContent = info.followersCount;
+          el('stat-following').textContent = info.followingCount;
+          el('profile-avatar').textContent = SG.initial(name);
+          document.title = name + ' (@' + target + ') · SoftWeb';
+
+          if (!mine()) renderOtherActions(info);
+        } catch (err) {
+          SG.toast(err.message, 'error');
+        }
+
+        try {
+          posts = await SG.api('/api/posts');
+        } catch (err) {
+          posts = [];
+          SG.toast('مش قادر أجيب المنشورات', 'error');
+        }
+
+        renderPosts('posts');
+      }
+
+      function renderOtherActions(info) {
+        const host = el('profile-actions');
+        host.innerHTML = `
+          <button class="btn ${info.isFollowing ? 'btn-ghost' : 'btn-gold'}" id="follow-btn">
+            ${info.isFollowing ? 'متابع' : 'متابعة'}
+          </button>
+          <a class="btn btn-ghost" href="messages.html?to=${encodeURIComponent(target)}">رسالة</a>`;
+        el('follow-btn').addEventListener('click', async (event) => {
+          if (!me()) { SG.requireAuth(); return; }
+          const btn = event.currentTarget;
+          btn.disabled = true;
+          try {
+            const on = await followSystem.toggle(target);
+            btn.textContent = on ? 'متابع' : 'متابعة';
+            btn.classList.toggle('btn-gold', !on);
+            btn.classList.toggle('btn-ghost', on);
+            const stat = el('stat-followers');
+            stat.textContent = Number(stat.textContent) + (on ? 1 : -1);
+            SG.toast(on ? 'بقيت تتابع ' + target : 'لغيت متابعة ' + target);
+          } catch (err) {
+            SG.toast(err.message, 'error');
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      }
+
       document.addEventListener('DOMContentLoaded', () => {
-        if (!SG.requireAuth()) return;
+        if (!target) return;
+        if (mine()) {
+          if (!SG.requireAuth()) return;
+          el('edit-btn').addEventListener('click', () => {
+            el('edit-name').value = SG.social.data.profile.displayName || '';
+            el('edit-bio').value = SG.social.data.profile.bio || '';
+            el('edit-modal').classList.add('open');
+          });
+          el('close-edit').addEventListener('click', () => el('edit-modal').classList.remove('open'));
+          el('edit-modal').addEventListener('click', (event) => {
+            if (event.target === el('edit-modal')) el('edit-modal').classList.remove('open');
+          });
+          el('save-profile').addEventListener('click', async () => {
+            const btn = el('save-profile');
+            btn.disabled = true;
+            try {
+              const data = await SG.api('/api/social?action=profile', {
+                method: 'POST',
+                body: { current: SG.user.get(), displayName: el('edit-name').value, bio: el('edit-bio').value }
+              });
+              SG.social.data.profile = data.profile;
+              el('profile-name').textContent = data.profile.displayName || target;
+              el('profile-avatar').textContent = SG.initial(data.profile.displayName || target);
+              el('profile-bio-text').textContent = data.profile.bio || 'مفيش بايو.';
+              el('edit-modal').classList.remove('open');
+              SG.toast('تم حفظ البروفايل ✅');
+            } catch (err) {
+              SG.toast(err.message, 'error');
+            } finally {
+              btn.disabled = false;
+            }
+          });
+          el('logout-btn').addEventListener('click', () => {
+            if (confirm('تسجل خروج؟')) SG.logout();
+          });
+          el('export-btn').addEventListener('click', async () => {
+            try { await exportData.exportJSON(); SG.toast('تم تنزيل النسخة الاحتياطية'); }
+            catch (err) { SG.toast(err.message, 'error'); }
+          });
+        } else {
+          el('edit-btn').remove();
+          el('export-btn').remove();
+          el('logout-btn').remove();
+          const savedTab = document.querySelector('.profile-tabs .tab[data-tab="saved"]');
+          if (savedTab) savedTab.remove();
+        }
+
+        SG.qsa('.profile-tabs .tab').forEach((tab) => {
+          tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+        });
+        el('open-followers').addEventListener('click', () => switchTab('followers'));
+        el('open-following').addEventListener('click', () => switchTab('following'));
+
+        document.body.addEventListener('click', async (event) => {
+          const btn = event.target.closest('[data-follow]');
+          if (!btn) return;
+          if (!me()) { SG.requireAuth(); return; }
+          btn.disabled = true;
+          try {
+            const on = await followSystem.toggle(btn.dataset.follow);
+            btn.textContent = on ? 'متابع' : 'متابعة';
+            btn.classList.toggle('btn-gold', !on);
+            btn.classList.toggle('btn-ghost', on);
+          } catch (err) { SG.toast(err.message, 'error'); }
+          finally { btn.disabled = false; }
+        });
+
         load();
-
-        document.getElementById('logout-btn').addEventListener('click', () => {
-          if (confirm('تسجل خروج؟')) SG.logout();
-        });
-
-        document.getElementById('theme-btn').addEventListener('click', () => SG.theme.toggle());
-
-        document.getElementById('export-btn').addEventListener('click', async () => {
-          try { await exportData.exportJSON(); SG.toast('تم تنزيل النسخة الاحتياطية'); }
-          catch (err) { SG.toast(err.message, 'error'); }
-        });
       });
     })();
   </script>

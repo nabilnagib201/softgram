@@ -1,11 +1,14 @@
 /* ============================================================
-   SoftGram — منطق الصفحة الرئيسية (app.js)
+   SoftWeb — منطق الصفحة الرئيسية (app.js)
    ============================================================ */
 (function () {
   const SG = window.SG;
   const me = () => SG.user.get();
   let pendingImage = null;
   let cameraStream = null;
+
+  const profileHref = (user) => 'profile.html?u=' + encodeURIComponent(user || '');
+  const postHref = (id) => 'post.html?id=' + encodeURIComponent(id || '');
 
   /* ---------------- feed ---------------- */
   async function loadFeed() {
@@ -36,6 +39,7 @@
     const liked = Array.isArray(post.likes) && current ? post.likes.includes(current) : false;
     const badge = typeof verificationSystem !== 'undefined' ? verificationSystem.getBadgeHtml(post.user) : '';
     const mine = current && post.user === current;
+    const saved = typeof saveSystem !== 'undefined' && saveSystem.isSaved(post.id);
 
     const article = document.createElement('article');
     article.className = 'post';
@@ -44,24 +48,24 @@
 
     article.innerHTML = `
       <header class="post-head">
-        <div class="avatar">${SG.esc(SG.initial(post.user))}</div>
+        <a class="avatar" href="${profileHref(post.user)}" aria-label="حساب ${SG.esc(post.user || 'ضيف')}">${SG.esc(SG.initial(post.user))}</a>
         <div class="post-user grow">
-          <strong class="truncate">${SG.esc(post.user || 'ضيف')} ${badge}</strong>
+          <a class="truncate" href="${profileHref(post.user)}"><strong>${SG.esc(post.user || 'ضيف')} ${badge}</strong></a>
         </div>
         ${mine ? `<button class="icon-btn" data-delete title="حذف المنشور" aria-label="حذف المنشور">${SG.icon('more')}</button>` : ''}
       </header>
-      ${post.src ? `<div class="post-media"><img src="${SG.esc(post.src)}" alt="منشور ${SG.esc(post.user || '')}" loading="lazy"></div>` : ''}
+      ${post.src ? `<a class="post-media" href="${postHref(post.id)}"><img src="${SG.esc(post.src)}" alt="منشور ${SG.esc(post.user || '')}" loading="lazy"></a>` : ''}
       <div class="post-actions">
         <button class="icon-btn" data-like aria-pressed="${liked}" aria-label="إعجاب">
           <span class="heart">${SG.icon(liked ? 'heart-fill' : 'heart')}</span>
         </button>
         <button class="icon-btn" data-focus-comment aria-label="تعليق">${SG.icon('comment')}</button>
         <button class="icon-btn" data-share aria-label="مشاركة">${SG.icon('share')}</button>
-        <button class="icon-btn save-btn" data-save aria-label="حفظ المنشور">${SG.icon('bookmark')}</button>
+        <button class="icon-btn save-btn${saved ? ' saved' : ''}" data-save aria-pressed="${saved}" aria-label="حفظ المنشور">${SG.icon(saved ? 'bookmark-fill' : 'bookmark')}</button>
       </div>
       <div class="post-likes">${SG.likesLabel(likesCount(post))}</div>
-      ${post.caption ? `<p class="post-caption"><span class="who">${SG.esc(post.user || 'ضيف')}</span>${SG.esc(post.caption)}</p>` : ''}
-      ${(post.comments || []).length ? `<button class="btn btn-link" style="padding:6px 14px 0;display:block" data-focus-comment>عرض كل التعليقات (<span data-comment-count>${post.comments.length}</span>)</button>` : ''}
+      ${post.caption ? `<p class="post-caption"><a class="who" href="${profileHref(post.user)}">${SG.esc(post.user || 'ضيف')}</a>${SG.esc(post.caption)}</p>` : ''}
+      ${(post.comments || []).length ? `<a class="btn btn-link" style="padding:6px 14px 0;display:block" href="${postHref(post.id)}">عرض كل التعليقات (<span data-comment-count>${post.comments.length}</span>)</a>` : ''}
       <div class="post-time">${SG.esc(SG.timeAgo(post.timestamp))}</div>
       <div class="comments" data-comments>${commentsHtml(post.comments)}</div>
       <form class="comment-form" data-comment-form>
@@ -76,8 +80,8 @@
     if (!comments || !comments.length) return '<span class="empty-comments">كن أول واحد يعلّق.</span>';
     return comments.map((c) => `
       <div class="comment">
-        <div class="avatar avatar-sm">${SG.esc(SG.initial(c.user))}</div>
-        <div class="txt"><strong>${SG.esc(c.user)}</strong> ${SG.esc(c.text)}</div>
+        <a class="avatar avatar-sm" href="${profileHref(c.user)}">${SG.esc(SG.initial(c.user))}</a>
+        <div class="txt"><a href="${profileHref(c.user)}"><strong>${SG.esc(c.user)}</strong></a> ${SG.esc(c.text)}</div>
       </div>
     `).join('');
   }
@@ -125,18 +129,22 @@
       }
 
       if (event.target.closest('[data-save]')) {
+        if (!requireLogin()) return;
         const save = event.target.closest('[data-save]');
-        const on = !save.classList.contains('saved');
-        save.classList.toggle('saved', on);
-        save.innerHTML = SG.icon(on ? 'bookmark-fill' : 'bookmark');
-        SG.toast(on ? 'تم حفظ المنشور' : 'تم إلغاء الحفظ');
+        try {
+          const on = await saveSystem.toggleSave(postId);
+          save.classList.toggle('saved', on);
+          save.setAttribute('aria-pressed', String(on));
+          save.innerHTML = SG.icon(on ? 'bookmark-fill' : 'bookmark');
+          SG.toast(on ? 'تم حفظ المنشور' : 'تم إلغاء الحفظ');
+        } catch (err) { SG.toast(err.message, 'error'); }
         return;
       }
 
       if (event.target.closest('[data-share]')) {
-        const url = location.origin + location.pathname + '#post-' + postId;
+        const url = location.origin + '/post.html?id=' + encodeURIComponent(postId);
         try {
-          if (navigator.share) await navigator.share({ title: 'SoftGram', url: url });
+          if (navigator.share) await navigator.share({ title: 'SoftWeb', url: url });
           else { await navigator.clipboard.writeText(url); SG.toast('تم نسخ رابط المنشور 🔗'); }
           SG.api('/api/posts?action=share&postId=' + encodeURIComponent(postId), { method: 'POST' }).catch(() => {});
         } catch (err) { /* المستخدم قفل المشاركة */ }
@@ -160,6 +168,7 @@
         const cc = card.querySelector('[data-comment-count]');
         if (cc) cc.textContent = data.comments.length;
         input.value = '';
+        SG.toast('تم إضافة التعليق');
       } catch (err) { SG.toast(err.message, 'error'); }
     });
   }
@@ -310,14 +319,18 @@
   function bindStories() {
     const fileInput = document.getElementById('story-upload');
     const addBtn = document.getElementById('add-story');
-    if (addBtn && fileInput) addBtn.addEventListener('click', () => fileInput.click());
+    if (addBtn && fileInput) addBtn.addEventListener('click', () => {
+      if (!me()) { requireLogin(); return; }
+      fileInput.click();
+    });
     if (fileInput) {
       fileInput.addEventListener('change', async () => {
         const file = fileInput.files && fileInput.files[0];
         if (!file) return;
         if (!requireLogin()) return;
         try {
-          storiesSystem.addStory(await SG.compressImage(file, 900, 0.8));
+          const src = await SG.compressImage(file, 900, 0.78);
+          await storiesSystem.addStory(src);
           renderStories();
           SG.toast('تمت إضافة القصة');
         } catch (err) { SG.toast(err.message, 'error'); }
@@ -342,7 +355,7 @@
   }
 
   /* ---------------- boot ---------------- */
-  document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('DOMContentLoaded', async () => {
     SG.qsa('[data-me-avatar]').forEach((el) => { el.textContent = SG.initial(me() || '؟'); });
     const hint = document.getElementById('composer-guest');
     if (hint && !me()) hint.classList.remove('hidden');
@@ -359,8 +372,15 @@
     bindFeed();
     bindComposer();
     bindStories();
-    renderStories();
     updatePublishState();
+
+    try {
+      if (me()) await SG.social.refresh();
+      else await SG.social.loadStories();
+      SG.refreshBadges();
+    } catch (err) { /* التطبيق يشتغل حتى لو السوشيال وقع */ }
+
+    renderStories();
     loadFeed();
 
     const closeBtn = document.getElementById('close-camera');

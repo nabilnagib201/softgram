@@ -1,16 +1,16 @@
 // ============================================================
-// SoftGram — المصادقة (api/auth.js)
+// SoftWeb — المصادقة (api/auth.js)
 // تنبيه: الحسابات محفوظة في ذاكرة السيرفر، فبتترجع للحسابات
 // الافتراضية لما السيرفر يعيد التشغيل (محتاج قاعدة بيانات).
 // ============================================================
 
 const crypto = require('crypto');
 
-const SECRET = process.env.SOFTGRAM_SECRET || 'softgram-demo-secret-2026';
+const SECRET = process.env.SOFTGRAM_SECRET || 'softweb-demo-secret-2026';
 const TOKEN_DAYS = 30;
 
 function hashPassword(password) {
-  return crypto.createHash('sha256').update('softgram::' + String(password)).digest('hex');
+  return crypto.createHash('sha256').update('softweb::' + String(password)).digest('hex');
 }
 
 function users() {

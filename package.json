@@ -1,7 +1,7 @@
 {
-  "name": "softgram-vercel-server",
+  "name": "softweb-vercel-server",
   "version": "1.0.0",
-  "description": "SoftGram Serverless Application for Vercel",
+  "description": "SoftWeb Serverless Application for Vercel",
   "main": "api/posts.js",
   "dependencies": {
     "cors": "^2.8.5"

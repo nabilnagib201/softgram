@@ -1,5 +1,5 @@
-/* SoftGram service worker — بيخلي التطبيق يفتح بسرعة وبدون نت */
-const CACHE = 'softgram-v2';
+/* SoftWeb service worker — بيخلي التطبيق يفتح بسرعة وبدون نت */
+const CACHE = 'softweb-v3';
 const SHELL = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ const SHELL = [
   'chat.html',
   'notifications.html',
   'profile.html',
+  'post.html',
   'style.css',
   'icons.js',
   'ui.js',
